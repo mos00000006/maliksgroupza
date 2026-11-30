@@ -359,6 +359,29 @@
   font-weight: 470;
 }
 
+.companyWebsiteLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  margin-top: 3px;
+  color: #0a2a3f;
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-color: #d4a017;
+  text-underline-offset: 3px;
+}
+
+.companyWebsiteLink:hover {
+  text-decoration-color: currentColor;
+}
+
+.companyWebsiteLink:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 .professionalShell :global(.actions) {
   margin-left: auto;
   display: flex;

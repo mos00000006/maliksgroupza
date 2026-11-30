@@ -1861,6 +1861,20 @@ export default function Home() {
                 ? "Master view · All stores, departments and the wholesale division"
                 : viewCopy[active]}
             </p>
+            <a
+              className={styles.companyWebsiteLink}
+              href="https://maliks.co.za/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="View our website, maliks.co.za (opens in a new tab)"
+            >
+              View our website
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+                strokeLinejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7M7 7h10v10" />
+              </svg>
+            </a>
           </div>
           <div className="actions">
             {active !== "Our Catalogue" && !isStoreControlView && !isEmployeeRecordsView && !isBuyerWorkspaceView && !isStockOrdersView && !isStoreSpecialsView && !isEcommerceControlView && !isSystemControlView && !isRolloutOnboardingView && (

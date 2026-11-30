@@ -14,8 +14,11 @@ test('new catalogue items reach retail via left join, while explicit opt-out rem
 test('product images use the same retail visibility conditions', () => {
   assert.match(imageRoute, /COALESCE\(e\.b2c_enabled,1\)=1 OR e\.b2b_enabled=1/);
 });
-test('Hub no longer shows View Website shortcut while storefront refresh remains intact', () => {
-  assert.doesNotMatch(hub, /View Website/);
+test('Hub links to the public company website and retains storefront refresh', () => {
+  const links = hub.match(/<a\b[^>]*href="https:\/\/maliks\.co\.za\/"[^>]*>[\s\S]*?<\/a>/g) || [];
+  assert.equal(links.length, 1);
+  assert.match(links[0], /target="_blank"/);
+  assert.match(links[0], /View our website/);
   assert.match(storefront, /window\.addEventListener\("focus", refresh\)/);
   assert.match(storefront, /id="products"/);
 });
