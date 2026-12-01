@@ -4,6 +4,7 @@ import { isFullAccess, isStockManager, canCreate, canTransition, validateStockLi
 
 import {monitorSummarySql,monitorRowsSql,monitorBindings,monitorStatuses,saveMinimumSql,validMinimum} from './checker-monitor.mjs';
 import {replenishmentRowsSql,replenishmentBindings,isRetailReplenishment,validateReplenishmentLines,createReplenishmentSql,createReplenishmentLinesSql} from './checker-replenish.mjs';
+import {validateExternal,resolveExternal,externalMappingSql,insertExternalLinesSql,externalLookupSql} from './checker-external.mjs';
 import { searchSql, comparisonSql, barcodeSql } from './checker-domain.mjs';
 
 type Row = Record<string, string | number | null>;
@@ -56,6 +57,18 @@ export async function GET(req:Request){
   const q=clean(url.searchParams.get('q'),80);
   const page=Math.min(1000,Math.max(1,Number.parseInt(url.searchParams.get('page')||'1',10)||1));
   const id=clean(url.searchParams.get('id'),80);
+  if(url.searchParams.get('mode')==='external_history'){
+   if(!branch||!ctx.inScope(branch)||!permission(ctx,branch).exists)return err('Select an authorised branch.',403);
+   const r=await env.DB.prepare('SELECT id,branch_name,source,external_branch,as_of,imported_at,imported_by,row_count FROM stock_checker_external_imports WHERE branch_name=? ORDER BY imported_at DESC,id DESC LIMIT 51 OFFSET ?').bind(branch,(page-1)*50).all<Row>();
+   return out({imports:r.results.slice(0,50),more:r.results.length>50,can_import:canWrite(ctx.member)&&permission(ctx,branch).manager});
+  }
+  if(url.searchParams.get('mode')==='external_lookup'){
+   const productId=Number(url.searchParams.get('product_id'));
+   if(!Number.isSafeInteger(productId)||productId<1)return err('Select a catalogue product.');
+   const permitted=ctx.locations.filter(w=>ctx.inScope(w.name)).map(w=>w.name);
+   const r=await env.DB.prepare(externalLookupSql).bind(productId,JSON.stringify(permitted)).all<Row>();
+   return out({rows:r.results.slice(0,200),more:r.results.length>200});
+  }
   if(url.searchParams.get('mode')==='checker_replenish'){
    const location=ctx.locations.find(w=>w.name===branch);
    if(!location||!ctx.inScope(branch)||!isRetailReplenishment(location.name,location.type))return err('Select an authorised retail branch.',403);
@@ -118,7 +131,7 @@ export async function GET(req:Request){
   const selected=id?visible.find(d=>d.id===id):undefined;
   const assignments=canManageAccess(ctx.member)?await env.DB.prepare('SELECT email,branch_name,duty,active FROM stock_ops_assignments ORDER BY branch_name,email').all<Assignment>():{results:[] as Assignment[]};
   return out({me:{email:ctx.member.email,name:ctx.member.name,role:ctx.member.role,full:ctx.full,manager:ctx.manager,can_assign:canManageAccess(ctx.member)},locations:ctx.locations.map(w=>({name:w.name,type:w.type})),assignments:assignments.results,my_assignments:ctx.assignments,documents:visible,document:selected?await documentWithLines(selected):null,notice:'Stock posting activates only after verified opening stock by branch. No accounting or sales integration is enabled.'});
- }catch(e){return err('Stock Operations could not load. Confirm the required stock migrations (0022, 0056, 0057, 0072 and 0073) were applied.',503);}
+ }catch(e){return err('Stock Operations could not load. Confirm the required stock migrations (0022, 0056, 0057, 0072, 0073 and 0074) were applied.',503);}
 }
 
 export async function POST(req:Request){
@@ -130,6 +143,23 @@ export async function POST(req:Request){
   const ctx=await authorise();if(!ctx)return err('Hub access required.',403);
   const action=clean(body.action,20);
   if(!canWrite(ctx.member))return err('Read-only Hub users cannot change stock documents.',403);
+  if(action==='external_preview'||action==='external_commit'){
+   const branch=clean(body.branch_name);
+   if(!ctx.locations.some(w=>w.name===branch)||!ctx.inScope(branch)||!permission(ctx,branch).manager)return err('An authorised branch stock manager is required.',403);
+   let data:ReturnType<typeof validateExternal>,mapped:ReturnType<typeof resolveExternal>;
+   try{data=validateExternal(body);}catch(e){return err(e instanceof Error?e.message:'Invalid stock import.');}
+   const matches=await env.DB.prepare(externalMappingSql).bind(JSON.stringify(data.lines)).all<{line_index:number;id:number;code:string;name:string}>();
+   try{mapped=resolveExternal(data.lines,matches.results);}catch(e){return err(e instanceof Error?e.message:'Invalid product mapping.');}
+   if(action==='external_preview')return out({mapped});
+   const id=clean(body.client_request_id,64),actor=ctx.member.email;
+   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)||!Array.isArray(body.expected_ids)||JSON.stringify(body.expected_ids)!==JSON.stringify(mapped.map(l=>l.catalogue_product_id)))return err('Preview the current product mapping before importing.',409);
+   const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([branch,data,mapped.map(l=>l.catalogue_product_id)]))))).map(b=>b.toString(16).padStart(2,'0')).join('');
+   const lookup=()=>env.DB.prepare('SELECT id,branch_name,imported_by,fingerprint FROM stock_checker_external_imports WHERE id=?').bind(id).first<Row>();
+   const existing=await lookup();
+   if(existing)return existing.branch_name===branch&&existing.imported_by===actor&&existing.fingerprint===fingerprint?out({id,duplicate:true}):err('Import reference already used.',409);
+   try{await env.DB.batch([env.DB.prepare('INSERT INTO stock_checker_external_imports(id,branch_name,source,external_branch,as_of,imported_at,imported_by,row_count,fingerprint) VALUES(?,?,?,?,?,?,?,?,?)').bind(id,branch,data.source,data.external_branch,data.as_of,new Date().toISOString(),actor,mapped.length,fingerprint),env.DB.prepare(insertExternalLinesSql).bind(id,JSON.stringify(mapped))]);}catch(e){const retry=await lookup();if(retry&&retry.branch_name===branch&&retry.imported_by===actor&&retry.fingerprint===fingerprint)return out({id,duplicate:true});throw e;}
+   return out({id},201);
+  }
   if(action==='replenish_submit'){
    const branch=clean(body.branch_name),location=ctx.locations.find(w=>w.name===branch),requestId=clean(body.client_request_id,64),notes=clean(body.notes,600),priority=clean(body.priority);
    if(!location||!ctx.inScope(branch)||!isRetailReplenishment(location.name,location.type)||!permission(ctx,branch).manager||!canAccessStockOrders(ctx.member))return err('Authorised retail branch manager with Stock Orders access required.',403);

@@ -1,0 +1,9 @@
+// Strict CSV, one physical record per line. Product codes stay strings (leading zeros preserved).
+function fields(line){const out=[];let s='',quoted=false,closed=false;for(let i=0;i<line.length;i++){const c=line[i];if(quoted){if(c==='"'){if(line[i+1]==='"'){s+='"';i++;}else{quoted=false;closed=true;}}else s+=c;}else if(c===','){out.push(s.trim());s='';closed=false;}else if(c==='"'&&!s&&!closed){quoted=true;}else if(closed){if(c!==' '&&c!=='\t')throw Error('Unexpected text after quoted CSV field.');}else if(c==='"')throw Error('Invalid CSV quote.');else s+=c;}if(quoted)throw Error('Unclosed CSV quote. Multi-line fields are not supported.');out.push(s.trim());return out;}
+export function parseExternalCsv(text){
+ if(typeof text!=='string'||text.length>85000)throw Error('CSV too large. Split into batches of up to 250 rows.');
+ const rows=text.replace(/^\uFEFF/,'').split(/\r\n|\n|\r/).filter(l=>l.trim());
+ if(!rows.length||fields(rows[0]).map(v=>v.toLowerCase()).join(',')!=='external_code,catalogue_code,quantity')throw Error('CSV header must be external_code,catalogue_code,quantity.');
+ if(rows.length<2||rows.length>251)throw Error('Import 1–250 data rows at a time.');
+ return rows.slice(1).map((row,i)=>{const f=fields(row);if(f.length!==3)throw Error(`Data row ${i+1}: expected three columns.`);const [external_code,code,value]=f,catalogue_code=code||external_code;if(!external_code||!catalogue_code||external_code.length>80||catalogue_code.length>80||! /^-?\d+(?:\.\d{1,3})?$/.test(value))throw Error(`Data row ${i+1}: enter valid product codes and a numeric quantity with up to 3 decimals.`);const qty_milli=Math.round(Number(value)*1000);if(!Number.isSafeInteger(qty_milli)||Math.abs(qty_milli)>1e9)throw Error(`Data row ${i+1}: quantity outside permitted range.`);return {external_code,catalogue_code,qty_milli};});
+}

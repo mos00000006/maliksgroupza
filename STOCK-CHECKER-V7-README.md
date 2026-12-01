@@ -1,0 +1,17 @@
+# Maliks Stock Checker V7 — external POS stock snapshots
+
+Cumulative V1–V7 patch including the V4 React lint hotfix. Extract into the repository root, review git diff and run `npm run check`. Deploy using the existing GitHub/Cloudflare process; apply `0072_stock_checker_requests.sql`, `0073_stock_checker_minimums.sql` and new `0074_stock_checker_external.sql` if not already applied. Back up your database and independent changes before deploying.
+
+## Import workflow
+1. Open Store Operations / Stock Checker and select the authorised destination Hub branch. Open External POS stock snapshots.
+2. Export a stock-on-hand report from your POS. The actual Touch365 export schema is not supplied; reformat to comma-separated CSV using the downloadable template. Preserve leading zeroes in product codes (set Excel columns to Text before editing).
+3. Enter the POS system name, its external branch reference and report date/time in South Africa time (UTC+02:00). These explicitly map this batch to the selected Hub branch. Use a consistent system name and external branch reference for subsequent imports.
+4. CSV header: `external_code,catalogue_code,quantity`. Column 2 may be blank only when the external code exactly matches the Hub catalogue code (case-insensitive). Example: `000123,ABC123,12.5`. Quantity is absolute stock on hand in the catalogue selling unit, not a delta. No unit conversions. Zero and negative values are accepted; negatives are flagged for investigation. Use decimal points, no thousands separators, and at most three decimal places. Split large reports into batches of 250 data rows or fewer, with the same report time. Quoted CSV supported; multiline fields are not supported. Avoid duplicate product codes in a batch.
+5. Upload or paste the CSV, select Validate & preview mapping, verify all rows and confirm import. The server revalidates before an atomic commit. An ambiguous, inactive or unmatched code rejects the batch. A retry of the same confirmation ID and payload is idempotent.
+6. Search for a catalogue product in Stock Checker. External balances appear separately under External POS stock snapshots, showing source, mapped branch, external code, quantity, report and import dates. The latest observation is selected by report time per product/Hub branch/POS/external branch; different systems are not summed. Older imports cannot supersede newer observations. Products not in a batch are not assumed zero and previous observations remain visible with their own timestamps. View the branch import register for reference, operator, timestamp and count.
+
+## Boundaries
+This is a manual CSV-based integration, not a direct Touch365 API, live feed or scheduled import. Mapping is explicit per import (no persistent auto-crosswalk). Imports never update the Hub ledger, transfers, counts, available-to-sell quantities or V6 replenishment calculations. Permissions: scoped stock staff can view observations; only writable authorised branch stock managers can import. Import history is append-only through this UI; corrections use a newer verified report. No automatic deletion or retention policy. Full CI, deployment, physical device testing and actual Touch365 export validation remain outstanding.
+
+## Verification
+39 focused stock checker tests pass using Node 22 and SQLite against a merged source tree. Changed TS/TSX files transpile without syntax diagnostics. This does not replace full ESLint, TypeScript type checking, Cloudflare D1 production deployment or end-to-end browser testing.
