@@ -1,3 +1,4 @@
+import {dailyChecks,workKinds,workStatuses,sastDay,validDay,workText,workActions,workInsertSql,workRowsSql,workSummarySql,workBindings,workUpdateSql,cycleEvidenceSql} from './checker-daily.mjs';
 import {commandSummarySql,commandRowsSql,countSummarySql,supplierExceptionsSql,commandFilters,commandBindings,validReference,validCost,validSupplier,validPolicy} from './checker-command.mjs';
 import { env } from 'cloudflare:workers';
 import { getHubMember, allowedWorkspaces, canManageAccess, canWrite, canAccessStockOrders, canAccessBuyerWorkspace, type HubMember } from '../access';
@@ -49,6 +50,15 @@ async function documentWithLines(row:Row){
  return {...row,lines:lines.results,audit:audit.results};
 }
 
+type WorkItem={id:string;branch_name:string;department:string;kind:string;title:string;due_date:string;assignee:string;status:string;version:number;created_by:string;created_at:string;last_actor:string;last_at:string;last_note:string;evidence:string;submitted_by:string};
+function dailyPermission(ctx:NonNullable<Awaited<ReturnType<typeof authorise>>>,branch:string){
+ const p=permission(ctx,branch);return {manager:p.manager,allowed:ctx.inScope(branch)&&p.exists&&(p.manager||p.duty==='Stock Controller')};
+}
+async function dailyAssignees(branch:string,actor:string){
+ const rows=await env.DB.prepare("SELECT t.name,t.email,t.role,t.department,t.access_scope,t.workspace_access,a.duty FROM stock_ops_assignments a JOIN team_members t ON lower(t.email)=lower(a.email) AND t.active=1 WHERE a.branch_name=? AND a.active=1 AND a.duty IN ('Stock Controller','Stock Manager') ORDER BY t.email").bind(branch).all<HubMember & {duty:string}>();
+ const eligible=rows.results.filter(m=>canWrite(m)&&(allowedWorkspaces(m)===null||allowedWorkspaces(m)?.some(w=>w.toLowerCase()===branch.toLowerCase()))).map(m=>({email:m.email,duty:m.duty}));
+ return [...new Map([...eligible,{email:actor,duty:'Current manager'}].map(r=>[r.email.toLowerCase(),r])).values()];
+}
 export async function GET(req:Request){
  try{
   const ctx=await authorise(); if(!ctx)return err('Your Hub staff login is required.',403);
@@ -60,6 +70,23 @@ export async function GET(req:Request){
   const page=Math.min(1000,Math.max(1,Number.parseInt(url.searchParams.get('page')||'1',10)||1));
   const id=clean(url.searchParams.get('id'),80);
   const mode=url.searchParams.get('mode');
+  if(mode==='daily_work'){
+   const p=dailyPermission(ctx,branch);
+   if(!branch||!p.allowed)return err('Select an authorised stock controller or manager branch.',403);
+   const day=url.searchParams.get('day')||sastDay(),filter=url.searchParams.get('status')||'all',department=clean(url.searchParams.get('department'),100).toLowerCase();
+   if(!validDay(day)||!workStatuses.includes(filter))return err('Invalid date or work status.');
+   const actor=ctx.member.email.toLowerCase(),self=p.manager?'':actor,write=canWrite(ctx.member);
+   if(id){
+    const row=await env.DB.prepare("SELECT * FROM stock_checker_work WHERE id=? AND branch_name=? AND (?='' OR lower(assignee)=?)").bind(id,branch,self,self).first<WorkItem>();
+    if(!row)return err('Work item not found.',404);
+    const audit=await env.DB.prepare('SELECT * FROM stock_checker_work_audit WHERE work_id=? ORDER BY seq DESC LIMIT 100').bind(id).all<Row>();
+    return out({item:{...row,actions:workActions(row,actor,p.manager,write)},audit:audit.results});
+   }
+   const managed=p.manager?ctx.locations.filter(w=>dailyPermission(ctx,w.name).allowed&&dailyPermission(ctx,w.name).manager).map(w=>w.name):[branch];
+   const [summary,rows]=await env.DB.batch<Row>([env.DB.prepare(workSummarySql).bind(...workBindings(managed,day,self),day),env.DB.prepare(workRowsSql).bind(...workBindings([branch],day,self),filter,filter,department,department,(page-1)*50)]);
+   const assignees=p.manager&&write?await dailyAssignees(branch,actor):[];
+   return out({summary:summary.results,rows:rows.results.slice(0,50),more:rows.results.length>50,assignees,manager_view:p.manager,can_manage:p.manager&&write,day,today:sastDay(),actor});
+  }
   if(mode==='command_report'){
    const permitted=ctx.locations.filter(w=>ctx.inScope(w.name)&&permission(ctx,w.name).manager).map(w=>w.name);
    if(!permitted.length|| (branch&&!permitted.includes(branch)))return err('Stock manager access required.',403);
@@ -179,7 +206,7 @@ export async function GET(req:Request){
   const selected=id?visible.find(d=>d.id===id):undefined;
   const assignments=canManageAccess(ctx.member)?await env.DB.prepare('SELECT email,branch_name,duty,active FROM stock_ops_assignments ORDER BY branch_name,email').all<Assignment>():{results:[] as Assignment[]};
   return out({me:{email:ctx.member.email,name:ctx.member.name,role:ctx.member.role,full:ctx.full,manager:ctx.manager,can_assign:canManageAccess(ctx.member)},locations:ctx.locations.map(w=>({name:w.name,type:w.type})),assignments:assignments.results,my_assignments:ctx.assignments,documents:visible,document:selected?await documentWithLines(selected):null,notice:'Stock posting activates only after verified opening stock by branch. No accounting or sales integration is enabled.'});
- }catch(e){return err('Stock Operations could not load. Confirm the required stock migrations (0022, 0056, 0057, 0072, 0073 and 0074) were applied.',503);}
+ }catch(e){return err('Stock Operations could not load. Confirm the required stock migrations (0022, 0056, 0057, 0072–0077) were applied.',503);}
 }
 
 export async function POST(req:Request){
@@ -191,6 +218,53 @@ export async function POST(req:Request){
   const ctx=await authorise();if(!ctx)return err('Hub access required.',403);
   const action=clean(body.action,20);
   if(!canWrite(ctx.member))return err('Read-only Hub users cannot change stock documents.',403);
+  if(action==='daily_generate'||action==='daily_create'||action==='daily_action'){
+   const branch=clean(body.branch_name),p=dailyPermission(ctx,branch),actor=ctx.member.email.toLowerCase(),now=new Date().toISOString();
+   if(!branch||!p.allowed||!ctx.locations.some(w=>w.name===branch))return err('Stock controller branch access required.',403);
+   if(action==='daily_action'){
+    const id=clean(body.id,80),transition=clean(body.transition,20);
+    if(!Number.isSafeInteger(body.version)||!workText(body.note,4,1000))return err('Enter a supporting note and valid revision.');
+    const row=await env.DB.prepare('SELECT * FROM stock_checker_work WHERE id=? AND branch_name=?').bind(id,branch).first<WorkItem>();
+    if(!row||(!p.manager&&row.assignee.toLowerCase()!==actor))return err('Work item not found.',404);
+    if(row.version!==body.version)return err('Work item changed. Refresh and try again.',409);
+    if(!workActions(row,actor,p.manager,true).includes(transition))return err('This action is not permitted.',403);
+    let status=row.status,assignee=row.assignee,evidence=row.evidence,submitted=row.submitted_by;
+    if(transition==='submit'){
+     if(!workText(body.evidence,4,200))return err('Enter a finding, document or count reference (4–200 characters).');
+     evidence=body.evidence.trim();status='Submitted';submitted=actor;
+    }else if(transition==='verify'){status='Verified';}
+    else if(transition==='reopen'){status='Pending';evidence='';submitted='';}
+    else if(transition==='cancel'){status='Cancelled';}
+    else if(transition==='reassign'){
+     assignee=clean(body.assignee,160).toLowerCase();const choices=await dailyAssignees(branch,actor);
+     if(!choices.some(a=>a.email.toLowerCase()===assignee)||assignee===row.assignee.toLowerCase())return err('Select a different authorised stock employee.');
+    }
+    if(row.kind==='Cycle count'&&(transition==='submit'||transition==='verify')){
+     const approved=await env.DB.prepare(cycleEvidenceSql).bind(branch,evidence,row.department,row.created_at).first<Row>();
+     if(!approved)return err('Enter an approved Cycle stock-count reference for this branch and department, approved after the plan was created.',409);
+     evidence=String(approved.reference);
+     const used=await env.DB.prepare("SELECT id FROM stock_checker_work WHERE branch_name=? AND kind='Cycle count' AND evidence=? COLLATE NOCASE AND status IN ('Submitted','Verified') AND id<>?").bind(branch,evidence,id).first<Row>();if(used)return err('This cycle count reference is already linked to another work item.',409);
+    }
+    const saved=await env.DB.prepare(workUpdateSql).bind(status,assignee,actor,now,body.note.trim(),evidence,submitted,id,branch,row.version,row.status).run();
+    if(!saved.meta.changes)return err('Work item changed. Refresh and try again.',409);
+    return out({saved:true});
+   }
+   if(!p.manager)return err('Stock manager access required to assign work.',403);
+   const day=body.due_date,department=body.department,assignee=clean(body.assignee,160).toLowerCase();
+   if(!validDay(day)||day<sastDay()||!workText(department,1,100))return err('Choose today or a future due date and department.');
+   const choices=await dailyAssignees(branch,actor);
+   if(!choices.some(a=>a.email.toLowerCase()===assignee))return err('Choose an active branch stock employee.');
+   if(action==='daily_generate'){
+    const result=await env.DB.batch(dailyChecks.map(c=>env.DB.prepare(workInsertSql).bind(crypto.randomUUID(),branch,department.trim(),'Daily',c.key,c.title,day,assignee,actor,now,actor,now,'Daily departmental checklist generated.')));
+    return out({created:result.reduce((n,r)=>n+(r.meta.changes||0),0)},201);
+   }
+   if(typeof body.kind!=='string'||!workKinds.includes(body.kind)||!workText(body.title,4,200))return err('Choose a valid work type and enter a description.');
+   // Client-supplied UUID makes retry after an uncertain response idempotent.
+   if(typeof body.client_id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.client_id))return err('Invalid work request reference.');
+   const saved=await env.DB.prepare(workInsertSql).bind(body.client_id,branch,department.trim(),body.kind,'',body.title.trim(),day,assignee,actor,now,actor,now,'Work assigned.').run();
+   if(!saved.meta.changes){const existing=await env.DB.prepare('SELECT id FROM stock_checker_work WHERE id=? AND branch_name=? AND created_by=? AND kind=? AND department=? AND title=? AND due_date=? AND assignee=?').bind(body.client_id,branch,actor,body.kind,department.trim(),body.title.trim(),day,assignee).first<Row>();if(!existing)return err('Request reference already used.',409);}
+   return out({created:saved.meta.changes||0,id:body.client_id},201);
+  }
   if(action==='command_cost'||action==='command_policy'){
    const branch=clean(body.branch_name);
    if(!ctx.locations.some(w=>w.name===branch)||!ctx.inScope(branch)||!permission(ctx,branch).manager)return err('Stock manager access required.',403);
@@ -366,7 +440,7 @@ export async function POST(req:Request){
  }catch(e){
   const message=e instanceof Error?e.message:'Unexpected error';
   if(message.includes('UNIQUE constraint')||message.includes('unique constraint'))return err('Duplicate submission detected. Refresh the register.',409);
-  if(['Invalid request transition','Request contains inactive catalogue products','Record dispatch in Stock Checker before receipt'].some(v=>message.includes(v)))return err(message,409);
+  if(['Invalid stock work transition','Invalid request transition','Request contains inactive catalogue products','Record dispatch in Stock Checker before receipt'].some(v=>message.includes(v)))return err(message,409);
   if(message.includes('Invalid stock document transition'))return err('The document changed or requires a different approver.',409);
   if(['Both transfer branches must be activated','Cannot post a stock document','Missing verified opening balance','Destination SKU has no opening balance','Stock changed since counted','Insufficient available stock','Cannot receive old transfer','Missing destination opening balances'].some(s=>message.includes(s)))return err(message,409);
   if(message.includes('Stock operations')||message.includes('Quantit')||message.includes('document type')||message.includes('catalogue')||message.includes('Rejected')||message.includes('Give a reason')||message.includes('Select 1'))return err(message);

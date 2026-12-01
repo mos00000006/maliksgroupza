@@ -1,0 +1,17 @@
+# Stock Controller V11 — Daily Operations & Accountability
+
+Cumulative patch V1–V11, including V4 lint and V9 purchasing module hotfixes. Extract directly into the existing repository root and replace matching files. Back up independent changes first. Keep `checker-purchasing.mjs` and its declaration file; the interface is `checker-purchasing-panel.tsx` (the old `checker-purchasing.tsx` is obsolete).
+
+Apply `drizzle/0077_stock_checker_daily.sql` through the existing Cloudflare D1 migration workflow after 0072–0076. New tables and triggers only; existing stock, count and purchase records are not modified. Run `npm run check`, then commit and push only after it succeeds.
+
+## Workflow
+- Open Stock Checker / Stock Controller V11, select your branch, and find Daily Stock Controller Workstation.
+- An authorised stock manager chooses the department, active stock employee and due date. Generate four standard checks (availability, replenishment, physical spot-checks and exceptions). Repeat generation is idempotent per branch, department and date. Department names are free text, not master-data IDs. Generation is manual, not scheduled.
+- Create additional cycle-count plans, investigations, corrective actions and requisition follow-ups. Pending work may be reassigned or cancelled by management with a reason. A cancelled daily check is retained and not regenerated as a duplicate.
+- Stock controllers see their own work; managers see branch work and a summary across their managed branches. Assignments use active branch stock staff, active Hub membership and workspace/write permissions. The current authorised manager may assign work to themself, but cannot verify their own submission.
+- Assigned employee submits findings, a supporting note and a reference. A different manager verifies or returns for correction. For planned cycle counts, use the existing physical-count screen; a valid approved Cycle session for the same branch and department, approved after plan creation, must be referenced. The same reference cannot satisfy multiple submitted/verified plans. No count or requisition is automatically created by the daily register.
+- The due-date report includes work due on the selected date and unfinished earlier work. Current statuses are used, not historical snapshots. Earlier unfinished counts are relative to the selected day. The selected branch detail can be filtered by department and status; summary includes all departments and statuses. No recorded work is not evidence that checks were completed. Export summary or current detail page to CSV.
+- Every assignment and transition records actor, timestamp, status, assignee, note, evidence and version. Latest 100 audit events displayed; all retained. Optimistic version guard prevents stale writes. Verified items are terminal. No general Hub task/notification integration, automatic schedule, supplier ordering, stock posting or live POS link is added by V11.
+
+## Verification
+70 focused Stock Checker tests passed in Node 22, using the required original Hub migrations. New tests cover checklist deduplication, role/transition rules, audit immutability, stale revisions, branch/employee scope, due-date rules, cycle evidence, uniqueness of cycle reference and integration wiring. Changed TS/TSX transpiled without errors. Full repository lint, production Vite build, full type checking and actual D1 deployment have not been run here because project dependencies are unavailable. Run the full GitHub check and verify with actual manager and stock-controller accounts before use.
