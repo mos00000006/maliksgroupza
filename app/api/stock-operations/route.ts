@@ -1,11 +1,11 @@
 import { env } from 'cloudflare:workers';
-import { getHubMember, allowedWorkspaces, canManageAccess, canWrite, canAccessStockOrders, type HubMember } from '../access';
+import { getHubMember, allowedWorkspaces, canManageAccess, canWrite, canAccessStockOrders, canAccessBuyerWorkspace, type HubMember } from '../access';
 import { isFullAccess, isStockManager, canCreate, canTransition, validateStockLines, STOCK_DUTIES } from './stock-domain.mjs';
 
 import {monitorSummarySql,monitorRowsSql,monitorBindings,monitorStatuses,saveMinimumSql,validMinimum} from './checker-monitor.mjs';
 import {replenishmentRowsSql,replenishmentBindings,isRetailReplenishment,validateReplenishmentLines,createReplenishmentSql,createReplenishmentLinesSql} from './checker-replenish.mjs';
 import {validateExternal,resolveExternal,externalMappingSql,insertExternalLinesSql,externalLookupSql} from './checker-external.mjs';
-import {latestClosedMonth,reportMonths,validateSales,resolveSales,salesMappingSql,salesInsertSql,salesBindings,salesRowsSql,salesSummarySql,salesRedistributeSql,salesFilters,redistribution} from './checker-sales.mjs';
+import {latestClosedMonth,reportMonths,validateSales,resolveSales,salesMappingSql,salesInsertSql,salesBindings,salesRowsSql,salesSummarySql,salesRedistributeSql,salesFilters,redistribution,salesOpenPoSql} from './checker-sales.mjs';
 import { searchSql, comparisonSql, barcodeSql } from './checker-domain.mjs';
 
 type Row = Record<string, string | number | null>;
@@ -79,7 +79,12 @@ export async function GET(req:Request){
    const filter=clean(url.searchParams.get('status'))||'all';if(!salesFilters.includes(filter))return err('Invalid sales filter.');
    const args=salesBindings(period,[branch],0,period===current,q.toLowerCase(),clean(url.searchParams.get('category'),80).toLowerCase(),clean(url.searchParams.get('supplier'),100).toLowerCase());
    const [summary,rows]=await env.DB.batch<Row>([env.DB.prepare(salesSummarySql).bind(...args),env.DB.prepare(salesRowsSql).bind(...args,filter,filter,filter,filter,filter,(page-1)*50)]);
-   return out({summary:summary.results[0],rows:rows.results.slice(0,50),more:rows.results.length>50,can_import:canWrite(ctx.member)&&permission(ctx,branch).manager,current:period===current,checked_at:new Date().toISOString()});
+   const visible=rows.results.slice(0,50);
+   // A Buyer may see only their own orders, which is not a complete branch PO check.
+   const poChecked=canAccessBuyerWorkspace(ctx.member)&&ctx.member.role!=='Buyer';
+   const poRows=poChecked&&visible.length?await env.DB.prepare(salesOpenPoSql).bind(branch,JSON.stringify(visible.map(r=>String(r.code)))).all<{code:string;po_count:number}>():{results:[]};
+   const poCounts=new Map(poRows.results.map(r=>[r.code,r.po_count]));
+   return out({summary:summary.results[0],rows:visible.map(r=>({...r,po_count:poChecked?(poCounts.get(String(r.code).toLowerCase())??0):null})),po_checked:poChecked,more:rows.results.length>50,can_import:canWrite(ctx.member)&&permission(ctx,branch).manager,current:period===current,checked_at:new Date().toISOString()});
   }
   if(url.searchParams.get('mode')==='external_history'){
    if(!branch||!ctx.inScope(branch)||!permission(ctx,branch).exists)return err('Select an authorised branch.',403);
