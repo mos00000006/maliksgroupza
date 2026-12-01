@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { getHubMember, allowedWorkspaces, canManageAccess, canWrite, type HubMember } from '../access';
 import { isFullAccess, isStockManager, canCreate, canTransition, validateStockLines, STOCK_DUTIES } from './stock-domain.mjs';
 
-import { searchSql, comparisonSql } from './checker-domain.mjs';
+import { searchSql, comparisonSql, barcodeSql } from './checker-domain.mjs';
 
 type Row = Record<string, string | number | null>;
 type Work = {name:string;type:string;active:number};
@@ -58,6 +58,13 @@ export async function GET(req:Request){
    const term=q.toLowerCase();
    if(!term)return out({products:[],more:false});
    const result=await env.DB.prepare(searchSql).bind(term,term,term,term,term).all<Row>();
+   return out({products:result.results.slice(0,40),more:result.results.length>40});
+  }
+  if(url.searchParams.get('mode')==='checker_barcode'){
+   const raw=url.searchParams.get('q')||'';
+   if(raw.length>80||!raw.trim()||/[\u0000-\u001f\u007f]/.test(raw.trim())||/^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)/i.test(raw.trim()))return err('Enter a valid product barcode or reference.');
+   const term=raw.trim().toLowerCase();
+   const result=await env.DB.prepare(barcodeSql).bind(term,term).all<Row>();
    return out({products:result.results.slice(0,40),more:result.results.length>40});
   }
   if(url.searchParams.get('mode')==='checker_compare'){

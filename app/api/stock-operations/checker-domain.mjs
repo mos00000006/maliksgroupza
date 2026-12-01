@@ -8,3 +8,6 @@ export const comparisonSql = `SELECT w.name AS branch_name,w.type AS branch_type
  FROM workspaces w LEFT JOIN stock_inventory_branches c ON c.branch_name=w.name
  LEFT JOIN stock_inventory_balances b ON b.branch_name=w.name AND b.catalogue_product_id=?
  WHERE w.active=1 AND w.name IN (SELECT value FROM json_each(?)) ORDER BY w.name`;
+
+// Scanned values must match a catalogue reference exactly; never guess from a substring.
+export const barcodeSql = `SELECT id,code,name,category,source_sku FROM catalogue_products WHERE active=1 AND (lower(code)=? OR lower(source_sku)=?) ORDER BY name,id LIMIT 41`;
