@@ -5,7 +5,7 @@ import {latestClosedMonth,reportMonths,type SalesMapped,type SalesLine} from '..
 import {salesHeader} from './checker-sales-csv.mjs';
 import {batches,parseBulkSalesCsv} from './checker-purchasing.mjs';
 import {readSalesExcel,downloadSalesExcel} from './checker-sales-excel';
-import PurchasingPlan from './checker-purchasing';
+import PurchasingPlan from './checker-purchasing-panel';
 type Row={id:number;code:string;name:string;category:string;supplier:string;months:string;total_milli:number;negative_months:number;movement:string;qty_milli:number|null;min_milli:number|null;max_milli:number|null;reorder_milli:number|null;excess_milli:number|null;open_count:number;po_count:number|null;source:string;imported_at:string};
 type Report={summary:Record<string,number>;rows:Row[];more:boolean;can_import:boolean;po_checked:boolean;current:boolean;checked_at:string};
 type History={imports:{id:string;source:string;imported_at:string;imported_by:string;row_count:number}[];more:boolean};
