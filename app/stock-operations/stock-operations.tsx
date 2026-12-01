@@ -153,7 +153,7 @@ export default function StockOperations({initialSection='DASHBOARD'}:{initialSec
      <div className={styles.footer}><span>No stock or financial balance changes when saving. In an activated branch, manager approval posts the authorised change.</span><button className={styles.primary} disabled={busy||!ready} onClick={()=>void create()}>{busy?'Saving…':'Save numbered draft'}</button></div>
     </div>:<Register docs={tableRecords} onOpen={openDoc}/>}
    </>}
-   {section==='CHECKER'&&<StockChecker activeBranch={branch} onCount={()=>switchTo('COUNT')}/>}
+   {section==='CHECKER'&&<StockChecker key={branch} activeBranch={branch} onCount={()=>switchTo('COUNT')}/>}
    {section==='INVENTORY'&&<InventoryLedger branch={branch}/>}
    {section==='REGISTER'&&<><div className={styles.sectionTitle}><div><span>AUDIT TRAIL</span><h2>Stock movement register</h2></div><small>Submitted and approved documents remain searchable by branch</small></div><Register docs={tableRecords} onOpen={openDoc}/></>}
    {section==='ACCESS'&&data.me.can_assign&&<><div className={styles.sectionTitle}><div><span>ADMINISTRATION</span><h2>Assign stock duties</h2></div></div>
