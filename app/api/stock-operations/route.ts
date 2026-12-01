@@ -54,6 +54,13 @@ export async function GET(req:Request){
   const q=clean(url.searchParams.get('q'),80);
   const page=Math.min(1000,Math.max(1,Number.parseInt(url.searchParams.get('page')||'1',10)||1));
   const id=clean(url.searchParams.get('id'),80);
+  if(url.searchParams.get('mode')==='checker_requests'){
+   const permitted=JSON.stringify(ctx.locations.map(w=>w.name));
+   const result=await env.DB.prepare(`SELECT r.*,d.status AS transfer_status,d.document_number AS transfer_number,d.created_by AS transfer_creator,d.reviewed_by AS transfer_reviewer,d.received_by,d.received_at,d.decision_note AS transfer_note FROM stock_checker_requests r LEFT JOIN stock_ops_documents d ON d.id=r.id WHERE (r.source_branch IN (SELECT value FROM json_each(?)) OR r.destination_branch IN (SELECT value FROM json_each(?))) AND (?='' OR r.source_branch=? OR r.destination_branch=?) AND (?='' OR r.id=?) ORDER BY r.created_at DESC,r.id DESC LIMIT 51 OFFSET ?`).bind(permitted,permitted,branch,branch,branch,id,id,id?0:(page-1)*50).all<Row>();
+   const requests=result.results.slice(0,50).map(r=>{const source=permission(ctx,String(r.source_branch)),dest=permission(ctx,String(r.destination_branch)),actor=ctx.member.email.toLowerCase(),write=canWrite(ctx.member);return {...r,can_review:write&&source.manager&&String(r.created_by).toLowerCase()!==actor&&r.status==='Submitted',can_transfer_review:write&&source.manager&&r.transfer_status==='Submitted'&&String(r.transfer_creator).toLowerCase()!==actor,can_dispatch:write&&source.exists&&(source.manager||source.duty==='DC / Transfers')&&r.transfer_status==='Approved'&&!r.dispatched_at,can_receive:write&&dest.exists&&(dest.manager||['Receiving / GRV','DC / Transfers'].includes(dest.duty))&&r.transfer_status==='Approved'&&!!r.dispatched_at&&String(r.transfer_creator).toLowerCase()!==actor&&String(r.transfer_reviewer).toLowerCase()!==actor};});
+   const lines=id&&requests.length?await env.DB.prepare('SELECT * FROM stock_checker_request_lines WHERE request_id=? ORDER BY product_code').bind(id).all<Row>():{results:[]};
+   return out({requests,lines:lines.results,more:result.results.length>50,can_create:canWrite(ctx.member)&&!!branch&&permission(ctx,branch).exists});
+  }
   if(url.searchParams.get('mode')==='checker_search'){
    const term=q.toLowerCase();
    if(!term)return out({products:[],more:false});
@@ -95,7 +102,7 @@ export async function GET(req:Request){
   const selected=id?visible.find(d=>d.id===id):undefined;
   const assignments=canManageAccess(ctx.member)?await env.DB.prepare('SELECT email,branch_name,duty,active FROM stock_ops_assignments ORDER BY branch_name,email').all<Assignment>():{results:[] as Assignment[]};
   return out({me:{email:ctx.member.email,name:ctx.member.name,role:ctx.member.role,full:ctx.full,manager:ctx.manager,can_assign:canManageAccess(ctx.member)},locations:ctx.locations.map(w=>({name:w.name,type:w.type})),assignments:assignments.results,my_assignments:ctx.assignments,documents:visible,document:selected?await documentWithLines(selected):null,notice:'Stock posting activates only after verified opening stock by branch. No accounting or sales integration is enabled.'});
- }catch(e){return err('Stock Operations could not load. Confirm migration 0056 was applied.',503);}
+ }catch(e){return err('Stock Operations could not load. Confirm the required stock migrations (0056, 0057 and 0072) were applied.',503);}
 }
 
 export async function POST(req:Request){
@@ -107,6 +114,41 @@ export async function POST(req:Request){
   const ctx=await authorise();if(!ctx)return err('Hub access required.',403);
   const action=clean(body.action,20);
   if(!canWrite(ctx.member))return err('Read-only Hub users cannot change stock documents.',403);
+  if(action==='request_create'){
+   const dest=clean(body.destination_branch),source=clean(body.source_branch),id=clean(body.client_request_id,64),notes=clean(body.notes,600);
+   if(!ctx.locations.some(w=>w.name===dest)||!ctx.locations.some(w=>w.name===source)||source===dest)return err('Select two different authorised branches.',403);
+   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)||!notes)return err('Request ID and reason are required.');
+   const existing=await env.DB.prepare('SELECT id,created_by,source_branch,destination_branch FROM stock_checker_requests WHERE id=?').bind(id).first<Row>();
+   if(existing)return existing.created_by===ctx.member.email&&existing.source_branch===source&&existing.destination_branch===dest?out({ok:true,id,duplicate:true}):err('Request ID already exists.',409);
+   if(!Array.isArray(body.lines)||body.lines.length<1||body.lines.length>40)return err('Select 1–40 catalogue products.');
+   const lines=body.lines.map((l:{catalogue_product_id:unknown;qty_milli:unknown})=>({catalogue_product_id:Number(l?.catalogue_product_id),qty_milli:Number(l?.qty_milli)}));
+   if(lines.some(l=>!Number.isSafeInteger(l.catalogue_product_id)||l.catalogue_product_id<1||!Number.isSafeInteger(l.qty_milli)||l.qty_milli<1||l.qty_milli>1000000000)||new Set(lines.map(l=>l.catalogue_product_id)).size!==lines.length)return err('Select unique catalogue products and valid quantities.');
+   const ids=lines.map(l=>l.catalogue_product_id);
+   const products=await env.DB.prepare('SELECT id,code,name FROM catalogue_products WHERE active=1 AND id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).all<{id:number;code:string;name:string}>();
+   const lookup=new Map(products.results.map(p=>[p.id,p]));if(ids.some(i=>!lookup.has(i)))return err('Request contains inactive catalogue products.',409);
+   const now=new Date().toISOString(),number=`REQ-${today()}-${id.toUpperCase()}`;
+   await env.DB.batch([env.DB.prepare('INSERT INTO stock_checker_requests(id,request_number,source_branch,destination_branch,created_by,created_at,notes) VALUES(?,?,?,?,?,?,?)').bind(id,number,source,dest,ctx.member.email,now,notes),...lines.map(l=>{const p=lookup.get(l.catalogue_product_id)!;return env.DB.prepare('INSERT INTO stock_checker_request_lines(request_id,catalogue_product_id,product_code,product_name,qty_milli) VALUES(?,?,?,?,?)').bind(id,p.id,p.code,p.name,l.qty_milli);})]);
+   return out({ok:true,id},201);
+  }
+  if(['request_accept','request_reject','request_dispatch'].includes(action)){
+   const id=clean(body.id,80),note=clean(body.note,600),actor=ctx.member.email,now=new Date().toISOString();
+   const row=await env.DB.prepare('SELECT * FROM stock_checker_requests WHERE id=?').bind(id).first<Row>();
+   if(!row)return err('Request not found.',404);
+   const rights=permission(ctx,String(row.source_branch));
+   if(!rights.exists)return err('Only authorised source branch staff may act on this request.',403);
+   if(!note)return err('Enter a decision note or dispatch reference.');
+   let result:Row|null;
+   if(action==='request_dispatch'){
+    if(!(rights.manager||rights.duty==='DC / Transfers'))return err('Source manager or transfer duty required.',403);
+    result=await env.DB.prepare(`UPDATE stock_checker_requests SET dispatched_by=?,dispatched_at=?,dispatch_reference=? WHERE id=? AND status='Accepted' AND dispatched_at='' AND EXISTS(SELECT 1 FROM stock_ops_documents WHERE id=? AND status='Approved') RETURNING *`).bind(actor,now,note,id,id).first<Row>();
+   }else{
+    if(!rights.manager||String(row.created_by).toLowerCase()===actor.toLowerCase())return err('A different authorised source manager must review.',403);
+    if(action==='request_accept'&&!ctx.allLocations.some(w=>w.name===row.destination_branch))return err('Destination branch is inactive.',409);
+    result=await env.DB.prepare(`UPDATE stock_checker_requests SET status=?,reviewed_by=?,reviewed_at=?,decision_note=? WHERE id=? AND status='Submitted' RETURNING *`).bind(action==='request_accept'?'Accepted':'Rejected',actor,now,note,id).first<Row>();
+   }
+   if(!result)return err('Request changed or is not ready for that action. Refresh.',409);
+   return out({ok:true,id});
+  }
   if(action==='assign'){
    if(!canManageAccess(ctx.member))return err('Only Hub administrators assign stock duties.',403);
    const email=clean(body.email).toLowerCase(), branch=clean(body.branch_name),duty=clean(body.duty);
@@ -158,6 +200,7 @@ export async function POST(req:Request){
    if((action==='approve'||action==='reject')&&!permission(ctx,branch).manager)return err('An authorised branch manager must review.',403);
    if(action==='receive'){const destRights=permission(ctx,dest);
     if(!destRights.exists||!(destRights.manager||['Receiving / GRV','DC / Transfers'].includes(destRights.duty)))return err('Only authorised destination receiving or transfer staff can acknowledge this transfer.',403);}
+   if(action==='receive'){const linked=await env.DB.prepare('SELECT dispatched_at FROM stock_checker_requests WHERE id=?').bind(doc.id).first<Row>();if(linked&&!linked.dispatched_at)return err('Record dispatch in Stock Checker before receipt.',409);}
    const status=action==='submit'?'Submitted':action==='approve'?'Approved':action==='reject'?'Rejected':'Received';
    const now=new Date().toISOString(),note=clean(body.note,600);
    if((action==='reject'||action==='receive')&&!note)return err('Enter a rejection reason or receipt acknowledgement.');
@@ -175,6 +218,7 @@ export async function POST(req:Request){
  }catch(e){
   const message=e instanceof Error?e.message:'Unexpected error';
   if(message.includes('UNIQUE constraint')||message.includes('unique constraint'))return err('Duplicate submission detected. Refresh the register.',409);
+  if(['Invalid request transition','Request contains inactive catalogue products','Record dispatch in Stock Checker before receipt'].some(v=>message.includes(v)))return err(message,409);
   if(message.includes('Invalid stock document transition'))return err('The document changed or requires a different approver.',409);
   if(['Both transfer branches must be activated','Cannot post a stock document','Missing verified opening balance','Destination SKU has no opening balance','Stock changed since counted','Insufficient available stock','Cannot receive old transfer','Missing destination opening balances'].some(s=>message.includes(s)))return err(message,409);
   if(message.includes('Stock operations')||message.includes('Quantit')||message.includes('document type')||message.includes('catalogue')||message.includes('Rejected')||message.includes('Give a reason')||message.includes('Select 1'))return err(message);
