@@ -3,6 +3,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
 import styles from './stock-operations.module.css';
 import InventoryLedger from './inventory-ledger';
+import StockChecker from './stock-checker';
 
 type Kind='GRV'|'ADJUSTMENT'|'COUNT'|'SUPPLIER_RETURN'|'TRANSFER';
 type Duty='Receiving / GRV'|'Stock Controller'|'DC / Transfers'|'Stock Manager';
@@ -38,9 +39,9 @@ const moneyCount=(value:number)=>new Intl.NumberFormat('en-ZA',{maximumFractionD
 const date=(value:string)=>value?new Date(value).toLocaleString('en-ZA',{dateStyle:'medium',timeStyle:'short'}):'—';
 const blankLine=(item:Item):Line=>({catalogue_product_id:item.id,code:item.code,name:item.name,document_quantity:'1',expected_quantity:'0',rejected_quantity:'0',reason:''});
 function failure(j:API,status:number){return j.error||`Request failed (${status})`;}
-export default function StockOperations(){
+export default function StockOperations({initialSection='DASHBOARD'}:{initialSection?:'DASHBOARD'|'CHECKER'}={}){
  const [data,setData]=useState<API>({}); const [loading,setLoading]=useState(true);const [error,setError]=useState('');const [message,setMessage]=useState('');
- const [section,setSection]=useState<Kind|'REGISTER'|'DASHBOARD'|'ACCESS'|'INVENTORY'>('DASHBOARD');
+ const [section,setSection]=useState<Kind|'REGISTER'|'DASHBOARD'|'ACCESS'|'INVENTORY'|'CHECKER'>(initialSection);
  const [branch,setBranch]=useState('');const [search,setSearch]=useState('');const [page,setPage]=useState(1);
  const [items,setItems]=useState<Item[]>([]);const [productTotal,setProductTotal]=useState(0);
  const [selected,setSelected]=useState<Line[]>([]);const [editing,setEditing]=useState(false);const [detail,setDetail]=useState<Doc|null>(null);
@@ -111,6 +112,7 @@ export default function StockOperations(){
    <button className={section==='DASHBOARD'?styles.active:''} onClick={()=>switchTo('DASHBOARD')}><span>◫</span>Overview</button>
    {KINDS.map(k=><button key={k.kind} className={section===k.kind?styles.active:''} onClick={()=>switchTo(k.kind)}><span>{k.icon}</span>{k.title}</button>)}
    <button className={section==='REGISTER'?styles.active:''} onClick={()=>switchTo('REGISTER')}><span>≡</span>Movement register</button>
+   <button className={section==='CHECKER'?styles.active:''} onClick={()=>switchTo('CHECKER')}><span>⌕</span>Stock Checker</button>
    <button className={section==='INVENTORY'?styles.active:''} onClick={()=>switchTo('INVENTORY')}><span>▥</span>Live inventory ledger</button>
    {data.me.can_assign&&<button className={section==='ACCESS'?styles.active:''} onClick={()=>switchTo('ACCESS')}><span>⚙</span>Staff permissions</button>}
    <div className={styles.sideFooter}><p>{data.me.name||data.me.email}</p><small>{data.me.role}</small><Link href="/">← Back to Maliks Hub</Link><Link href="/tills">Sales / Tills</Link></div>
@@ -124,7 +126,7 @@ export default function StockOperations(){
    {section==='DASHBOARD'&&<>
     <div className={styles.kpiGrid}><div><small>Pending manager review</small><strong>{count(pending)}</strong><span>Submitted documents</span></div><div><small>GRVs in register</small><strong>{count(docs.filter(d=>d.kind==='GRV'))}</strong><span>Supplier deliveries</span></div><div><small>Counts & adjustments</small><strong>{count(docs.filter(d=>['COUNT','ADJUSTMENT'].includes(d.kind)))}</strong><span>Control records</span></div><div><small>Transfers</small><strong>{count(docs.filter(d=>d.kind==='TRANSFER'))}</strong><span>Branch / DC</span></div></div>
     <div className={styles.sectionTitle}><div><span>DAILY OPERATIONS</span><h2>Choose a stock workflow</h2></div><span>Branch-specific staff permissions</span></div>
-    <div className={styles.actionGrid}>{KINDS.map(k=><button key={k.kind} onClick={()=>newDocument(k.kind)} className={styles.action}><span className={styles.actionGlyph}>{k.icon}</span><strong>{k.title}</strong><small>{k.sub}</small></button>)}</div>
+    <div className={styles.actionGrid}><button className={styles.action} onClick={()=>switchTo('CHECKER')}><span className={styles.actionGlyph}>⌕</span><strong>Stock Checker</strong><small>Find products and compare branch balances</small></button>{KINDS.map(k=><button key={k.kind} onClick={()=>newDocument(k.kind)} className={styles.action}><span className={styles.actionGlyph}>{k.icon}</span><strong>{k.title}</strong><small>{k.sub}</small></button>)}</div>
     <Register docs={tableRecords.slice(0,12)} onOpen={openDoc}/>
    </>}
    {kind&&<>
@@ -151,6 +153,7 @@ export default function StockOperations(){
      <div className={styles.footer}><span>No stock or financial balance changes when saving. In an activated branch, manager approval posts the authorised change.</span><button className={styles.primary} disabled={busy||!ready} onClick={()=>void create()}>{busy?'Saving…':'Save numbered draft'}</button></div>
     </div>:<Register docs={tableRecords} onOpen={openDoc}/>}
    </>}
+   {section==='CHECKER'&&<StockChecker activeBranch={branch} onCount={()=>switchTo('COUNT')}/>}
    {section==='INVENTORY'&&<InventoryLedger branch={branch}/>}
    {section==='REGISTER'&&<><div className={styles.sectionTitle}><div><span>AUDIT TRAIL</span><h2>Stock movement register</h2></div><small>Submitted and approved documents remain searchable by branch</small></div><Register docs={tableRecords} onOpen={openDoc}/></>}
    {section==='ACCESS'&&data.me.can_assign&&<><div className={styles.sectionTitle}><div><span>ADMINISTRATION</span><h2>Assign stock duties</h2></div></div>

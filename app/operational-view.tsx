@@ -997,6 +997,7 @@ export default function OperationalView({
           >
             Open Stock Control →
           </a>
+          <a href="/stock-operations/checker" style={{display:"inline-flex",justifyContent:"center",alignItems:"center",minHeight:44,background:"#fff",color:"#102b4a",borderRadius:10,padding:"11px 18px",textDecoration:"none",fontSize:13,fontWeight:800,whiteSpace:"nowrap"}}>Stock Checker →</a>
         </section>
         <Kpis
           tasks={shown}

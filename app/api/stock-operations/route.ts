@@ -2,6 +2,8 @@ import { env } from 'cloudflare:workers';
 import { getHubMember, allowedWorkspaces, canManageAccess, canWrite, type HubMember } from '../access';
 import { isFullAccess, isStockManager, canCreate, canTransition, validateStockLines, STOCK_DUTIES } from './stock-domain.mjs';
 
+import { searchSql, comparisonSql } from './checker-domain.mjs';
+
 type Row = Record<string, string | number | null>;
 type Work = {name:string;type:string;active:number};
 type Assignment = {email:string;branch_name:string;duty:string;active:number};
@@ -52,6 +54,22 @@ export async function GET(req:Request){
   const q=clean(url.searchParams.get('q'),80);
   const page=Math.min(1000,Math.max(1,Number.parseInt(url.searchParams.get('page')||'1',10)||1));
   const id=clean(url.searchParams.get('id'),80);
+  if(url.searchParams.get('mode')==='checker_search'){
+   const term=q.toLowerCase();
+   if(!term)return out({products:[],more:false});
+   const result=await env.DB.prepare(searchSql).bind(term,term,term,term,term).all<Row>();
+   return out({products:result.results.slice(0,40),more:result.results.length>40});
+  }
+  if(url.searchParams.get('mode')==='checker_compare'){
+   const productId=Number(url.searchParams.get('product_id'));
+   if(!Number.isSafeInteger(productId)||productId<1)return err('Select a catalogue product.');
+   const product=await env.DB.prepare('SELECT id,code,name,category,source_sku FROM catalogue_products WHERE id=? AND active=1').bind(productId).first<Row>();
+   if(!product)return err('Product is no longer active.',404);
+   // Never accept a client-provided list of branches. Derive scope from the authenticated member.
+   const permitted=ctx.locations.filter(w=>ctx.inScope(w.name)).map(w=>w.name);
+   const result=await env.DB.prepare(comparisonSql).bind(productId,productId,JSON.stringify(permitted)).all<Row>();
+   return out({product,branches:result.results,checked_at:new Date().toISOString()});
+  }
   if(url.searchParams.get('mode')==='products'){
    const totalRow=await env.DB.prepare(`SELECT COUNT(*) AS n FROM catalogue_products WHERE active=1 AND (lower(name) LIKE ? OR lower(code) LIKE ?)`)
      .bind(`%${q.toLowerCase()}%`,`%${q.toLowerCase()}%`).first<{n:number}>();
