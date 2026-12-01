@@ -6,6 +6,7 @@ import CheckerRequests from './checker-requests';
 import CheckerMonitor from './checker-monitor';
 import CheckerReplenish from './checker-replenish';
 import CheckerExternal from './checker-external';
+import CheckerSales from './checker-sales';
 import {scanCode} from './checker-scan.mjs';
 import {availability,upsertEnquiry,enquiryText} from './checker-enquiry.mjs';
 import type {EnquiryLine} from './checker-enquiry.mjs';
@@ -53,6 +54,7 @@ export default function StockChecker({activeBranch,onCount}:{activeBranch:string
   {feedback&&<p role="status">{feedback}</p>}
   {lines.length===0?<p>Add an item from a branch result to start an enquiry.</p>:<div className={styles.tableWrap}><table><thead><tr><th>Product</th><th>Confirm with</th><th>Required</th><th>Recorded at lookup</th><th>Checked (SAST)</th><th>Action</th></tr></thead><tbody>{lines.map(l=><tr key={`${l.productId}:${l.branch}`}><td><b>{l.code}</b><small>{l.name}</small></td><td>{l.branch}</td><td>{qty(l.requiredMilli)}</td><td>{l.recordedMilli===null?'Unknown':qty(l.recordedMilli)}</td><td>{date(l.checkedAt)}</td><td><button onClick={()=>setLines(old=>old.filter(x=>x.productId!==l.productId||x.branch!==l.branch))}>Remove</button></td></tr>)}</tbody></table></div>}
   </div>
+  <CheckerSales key={activeBranch} branch={activeBranch}/>
   <CheckerExternal key={activeBranch} branch={activeBranch} productId={comparison?.product.id??null}/>
   <CheckerMonitor branch={activeBranch} key={activeBranch} onLookup={code=>{setQuery(code);setExact(true);setCamera(false);void search(code,true);window.scrollTo({top:0,behavior:'smooth'});}}/>
   <CheckerReplenish key={activeBranch} branch={activeBranch}/>
