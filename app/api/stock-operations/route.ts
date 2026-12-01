@@ -1,3 +1,4 @@
+import {commandSummarySql,commandRowsSql,countSummarySql,supplierExceptionsSql,commandFilters,commandBindings,validReference,validCost,validSupplier,validPolicy} from './checker-command.mjs';
 import { env } from 'cloudflare:workers';
 import { getHubMember, allowedWorkspaces, canManageAccess, canWrite, canAccessStockOrders, canAccessBuyerWorkspace, type HubMember } from '../access';
 import { isFullAccess, isStockManager, canCreate, canTransition, validateStockLines, STOCK_DUTIES } from './stock-domain.mjs';
@@ -59,6 +60,24 @@ export async function GET(req:Request){
   const page=Math.min(1000,Math.max(1,Number.parseInt(url.searchParams.get('page')||'1',10)||1));
   const id=clean(url.searchParams.get('id'),80);
   const mode=url.searchParams.get('mode');
+  if(mode==='command_report'){
+   const permitted=ctx.locations.filter(w=>ctx.inScope(w.name)&&permission(ctx,w.name).manager).map(w=>w.name);
+   if(!permitted.length|| (branch&&!permitted.includes(branch)))return err('Stock manager access required.',403);
+   const branches=branch?[branch]:permitted,category=clean(url.searchParams.get('category'),80).toLowerCase(),filter=clean(url.searchParams.get('status'))||'all';
+   if(!commandFilters.includes(filter))return err('Invalid command filter.');
+   const now=new Date().toISOString(),period=latestClosedMonth(),since=new Date(Date.now()-30*86400000).toISOString();
+   const args=commandBindings(branches,period,now,category);
+   const [summary,rows,counts]=await env.DB.batch<Row>([env.DB.prepare(commandSummarySql).bind(...args),env.DB.prepare(commandRowsSql).bind(...args,filter,filter,filter,filter,filter,q.toLowerCase(),q.toLowerCase(),q.toLowerCase(),(page-1)*50),env.DB.prepare(countSummarySql).bind(JSON.stringify(branches),since,now,category,category)]);
+   const buyerChecked=canAccessBuyerWorkspace(ctx.member)&&ctx.member.role!=='Buyer';
+   const supplier=buyerChecked?await env.DB.prepare(supplierExceptionsSql).bind(new Date(Date.now()+7200000).toISOString().slice(0,10),JSON.stringify(branches)).all<Row>():null;
+   return out({summary:summary.results,rows:rows.results.slice(0,50),more:rows.results.length>50,counts:counts.results,supplier:supplier?.results.slice(0,100)??null,supplier_more:(supplier?.results.length??0)>100,branches:permitted,can_edit:canWrite(ctx.member),period,checked_at:now});
+  }
+  if(mode==='command_policy'){
+   if(!branch||!ctx.inScope(branch)||!permission(ctx,branch).manager)return err('Stock manager access required.',403);
+   const supplier=url.searchParams.get('supplier');if(!validSupplier(supplier))return err('Choose a supplier.');
+   const policy=await env.DB.prepare('SELECT lead_days AS leadDays,safety_days AS safetyDays,review_days AS reviewDays,pack,reference,created_by,created_at FROM stock_checker_policy_history WHERE branch_name=? AND supplier=? COLLATE NOCASE ORDER BY seq DESC LIMIT 1').bind(branch,supplier.trim()).first<Row>();
+   return out({policy,can_edit:canWrite(ctx.member)});
+  }
   if(mode==='sales_report'||mode==='sales_history'||mode==='sales_donors'){
    if(!branch||!ctx.inScope(branch)||!permission(ctx,branch).exists)return err('Select an authorised branch.',403);
    const period=clean(url.searchParams.get('period'),7),current=latestClosedMonth();
@@ -172,6 +191,21 @@ export async function POST(req:Request){
   const ctx=await authorise();if(!ctx)return err('Hub access required.',403);
   const action=clean(body.action,20);
   if(!canWrite(ctx.member))return err('Read-only Hub users cannot change stock documents.',403);
+  if(action==='command_cost'||action==='command_policy'){
+   const branch=clean(body.branch_name);
+   if(!ctx.locations.some(w=>w.name===branch)||!ctx.inScope(branch)||!permission(ctx,branch).manager)return err('Stock manager access required.',403);
+   if(!validReference(body.reference))return err('Enter a source or reason (4–160 characters).');
+   const now=new Date().toISOString(),actor=ctx.member.email;
+   if(action==='command_cost'){
+    if(typeof body.product_id!=='number'||!Number.isSafeInteger(body.product_id)||body.product_id<1||!validCost(body.unit_cost_cents))return err('Enter a valid product and cost in cents.');
+    const saved=await env.DB.prepare('INSERT INTO stock_checker_cost_history(branch_name,product_id,unit_cost_cents,reference,created_by,created_at) SELECT ?,p.id,?,?,?,? FROM catalogue_products p JOIN stock_inventory_balances b ON b.catalogue_product_id=p.id AND b.branch_name=? JOIN stock_inventory_branches a ON a.branch_name=b.branch_name AND a.active=1 WHERE p.id=?').bind(branch,body.unit_cost_cents,body.reference.trim(),actor,now,branch,body.product_id).run();
+    if(!saved.meta.changes)return err('No recorded active branch balance for this product.',409);
+   }else{
+    if(!validSupplier(body.supplier)||!validPolicy(body))return err('Enter a valid supplier and policy.');
+    await env.DB.prepare('INSERT INTO stock_checker_policy_history(branch_name,supplier,lead_days,safety_days,review_days,pack,reference,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(branch,body.supplier.trim(),Number(body.leadDays),Number(body.safetyDays),Number(body.reviewDays),Number(body.pack),body.reference.trim(),actor,now).run();
+   }
+   return out({saved:true},201);
+  }
   if(action==='sales_preview'||action==='sales_commit'){
    const branch=clean(body.branch_name);
    if(!ctx.locations.some(w=>w.name===branch)||!ctx.inScope(branch)||!permission(ctx,branch).manager)return err('An authorised branch stock manager is required.',403);
