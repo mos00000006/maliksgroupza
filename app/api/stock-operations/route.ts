@@ -1,8 +1,9 @@
 import { env } from 'cloudflare:workers';
-import { getHubMember, allowedWorkspaces, canManageAccess, canWrite, type HubMember } from '../access';
+import { getHubMember, allowedWorkspaces, canManageAccess, canWrite, canAccessStockOrders, type HubMember } from '../access';
 import { isFullAccess, isStockManager, canCreate, canTransition, validateStockLines, STOCK_DUTIES } from './stock-domain.mjs';
 
 import {monitorSummarySql,monitorRowsSql,monitorBindings,monitorStatuses,saveMinimumSql,validMinimum} from './checker-monitor.mjs';
+import {replenishmentRowsSql,replenishmentBindings,isRetailReplenishment,validateReplenishmentLines,createReplenishmentSql,createReplenishmentLinesSql} from './checker-replenish.mjs';
 import { searchSql, comparisonSql, barcodeSql } from './checker-domain.mjs';
 
 type Row = Record<string, string | number | null>;
@@ -55,6 +56,12 @@ export async function GET(req:Request){
   const q=clean(url.searchParams.get('q'),80);
   const page=Math.min(1000,Math.max(1,Number.parseInt(url.searchParams.get('page')||'1',10)||1));
   const id=clean(url.searchParams.get('id'),80);
+  if(url.searchParams.get('mode')==='checker_replenish'){
+   const location=ctx.locations.find(w=>w.name===branch);
+   if(!location||!ctx.inScope(branch)||!isRetailReplenishment(location.name,location.type))return err('Select an authorised retail branch.',403);
+   const result=await env.DB.prepare(replenishmentRowsSql).bind(...replenishmentBindings(branch,q.toLowerCase(),clean(url.searchParams.get('category'),80).toLowerCase(),(page-1)*50)).all<Row>();
+   return out({rows:result.results.slice(0,50),more:result.results.length>50,page,can_submit:canWrite(ctx.member)&&permission(ctx,branch).manager&&canAccessStockOrders(ctx.member),checked_at:new Date().toISOString()});
+  }
   if(url.searchParams.get('mode')==='checker_monitor'){
    if(!branch||!permission(ctx,branch).exists)return err('Select an authorised branch.',403);
    const filter=clean(url.searchParams.get('status'))||'all';
@@ -111,7 +118,7 @@ export async function GET(req:Request){
   const selected=id?visible.find(d=>d.id===id):undefined;
   const assignments=canManageAccess(ctx.member)?await env.DB.prepare('SELECT email,branch_name,duty,active FROM stock_ops_assignments ORDER BY branch_name,email').all<Assignment>():{results:[] as Assignment[]};
   return out({me:{email:ctx.member.email,name:ctx.member.name,role:ctx.member.role,full:ctx.full,manager:ctx.manager,can_assign:canManageAccess(ctx.member)},locations:ctx.locations.map(w=>({name:w.name,type:w.type})),assignments:assignments.results,my_assignments:ctx.assignments,documents:visible,document:selected?await documentWithLines(selected):null,notice:'Stock posting activates only after verified opening stock by branch. No accounting or sales integration is enabled.'});
- }catch(e){return err('Stock Operations could not load. Confirm the required stock migrations (0056, 0057 and 0072) were applied.',503);}
+ }catch(e){return err('Stock Operations could not load. Confirm the required stock migrations (0022, 0056, 0057, 0072 and 0073) were applied.',503);}
 }
 
 export async function POST(req:Request){
@@ -123,6 +130,22 @@ export async function POST(req:Request){
   const ctx=await authorise();if(!ctx)return err('Hub access required.',403);
   const action=clean(body.action,20);
   if(!canWrite(ctx.member))return err('Read-only Hub users cannot change stock documents.',403);
+  if(action==='replenish_submit'){
+   const branch=clean(body.branch_name),location=ctx.locations.find(w=>w.name===branch),requestId=clean(body.client_request_id,64),notes=clean(body.notes,600),priority=clean(body.priority);
+   if(!location||!ctx.inScope(branch)||!isRetailReplenishment(location.name,location.type)||!permission(ctx,branch).manager||!canAccessStockOrders(ctx.member))return err('Authorised retail branch manager with Stock Orders access required.',403);
+   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)||!notes||!['Low','Normal','High','Urgent'].includes(priority))return err('Enter a request reference, priority and reason.');
+   let lines:ReturnType<typeof validateReplenishmentLines>;
+   try{lines=validateReplenishmentLines(body.lines);}catch(e){return err(e instanceof Error?e.message:'Invalid requisition lines.');}
+   const number=`PB-SO-SC-${requestId.toUpperCase()}`,actor=ctx.member.email,now=new Date().toISOString(),orderDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Johannesburg',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+   const lookup=()=>env.DB.prepare('SELECT id,stock_order_number,branch_workspace,requested_by_email,status FROM branch_stock_orders WHERE stock_order_number=?').bind(number).first<Row>();
+   const existing=await lookup();
+   if(existing)return existing.branch_workspace===branch&&existing.requested_by_email===actor?out({order:existing,duplicate:true}):err('Request reference already used.',409);
+   const json=JSON.stringify(lines);
+   await env.DB.batch([env.DB.prepare(createReplenishmentSql).bind(branch,branch,json,number,branch,actor,ctx.member.name,orderDate,priority,notes,now,now,now),env.DB.prepare(createReplenishmentLinesSql).bind(json,number,branch,actor)]);
+   const saved=await lookup();
+   if(!saved||saved.branch_workspace!==branch||saved.requested_by_email!==actor)return err('Stock, policy or open orders changed. Refresh recommendations before submitting.',409);
+   return out({order:saved},201);
+  }
   if(action==='minimum_save'){
    const branch=clean(body.branch_name),productId=body.product_id,minimum=body.minimum_milli,reason=clean(body.reason,600);
    if(!ctx.locations.some(w=>w.name===branch)||!permission(ctx,branch).manager)return err('Only an authorised branch stock manager may change minimums.',403);
