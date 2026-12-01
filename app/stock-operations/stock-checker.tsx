@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import styles from './stock-checker.module.css';
 import CheckerCamera from './checker-camera';
 import CheckerRequests from './checker-requests';
+import CheckerMonitor from './checker-monitor';
 import {scanCode} from './checker-scan.mjs';
 import {availability,upsertEnquiry,enquiryText} from './checker-enquiry.mjs';
 import type {EnquiryLine} from './checker-enquiry.mjs';
@@ -33,7 +34,7 @@ export default function StockChecker({activeBranch,onCount}:{activeBranch:string
  async function copyEnquiry(){try{await navigator.clipboard.writeText(enquiryText(lines,activeBranch));setFeedback('Enquiry copied. Paste it into your branch message.');}catch{setFeedback('Clipboard unavailable. Use Download enquiry instead.');}}
  function exportRows(){if(!comparison)return;const data=[['Product code','Product','Branch','Status','Ledger quantity','Last ledger movement (SAST)','Lookup time (SAST)'],...rows.map(b=>[comparison.product.code,comparison.product.name,b.branch_name,status(b),b.ledger_active&&b.qty_milli!==null?b.qty_milli/1000:'',date(b.last_movement_at),date(comparison.checked_at)])];const url=URL.createObjectURL(new Blob(['\ufeff'+data.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='stock-checker.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  return <section className={styles.checker}>
-  <header className={styles.hero}><div><small>INVENTORY LOOKUP / AUTHORISED BRANCHES</small><h2>Stock Checker V4</h2><p>Find an item and compare its recorded Hub stock across your authorised stores and distribution centres.</p></div><button onClick={onCount}>Physical stock counts →</button></header>
+  <header className={styles.hero}><div><small>INVENTORY LOOKUP / AUTHORISED BRANCHES</small><h2>Stock Checker V5</h2><p>Find an item and compare its recorded Hub stock across your authorised stores and distribution centres.</p></div><button onClick={onCount}>Physical stock counts →</button></header>
   <div className={styles.notice}>Hub ledger only — sales, external ERP and purchasing are not connected. Quantities are not guaranteed available for sale. Inactive and uninitialised branches are unknown, not zero.</div>
   <form className={styles.search} onSubmit={e=>{e.preventDefault();setCamera(false);void search();}}><label>{exact?'Barcode / exact product reference':'Product code / description / supplier SKU'}<input autoComplete="off" value={query} maxLength={80} onChange={e=>setQuery(e.target.value)} placeholder={exact?'Scan or enter barcode, including leading zeroes':'Type product name or code'}/></label><button type="submit" disabled={searching||!query.trim()}>{searching?'Searching…':'Find product'}</button><button type="button" onClick={()=>{setExact(true);setCamera(v=>!v);}}>{camera?'Close camera':'Scan with camera'}</button><label className={styles.exactToggle}><input type="checkbox" checked={exact} onChange={e=>{setExact(e.target.checked);setCamera(false);}}/> Exact barcode / scanner mode</label></form>
   {camera&&<CheckerCamera onClose={()=>setCamera(false)} onScan={code=>{setCamera(false);setExact(true);setQuery(code);void search(code,true);}}/>}
@@ -50,6 +51,7 @@ export default function StockChecker({activeBranch,onCount}:{activeBranch:string
   {feedback&&<p role="status">{feedback}</p>}
   {lines.length===0?<p>Add an item from a branch result to start an enquiry.</p>:<div className={styles.tableWrap}><table><thead><tr><th>Product</th><th>Confirm with</th><th>Required</th><th>Recorded at lookup</th><th>Checked (SAST)</th><th>Action</th></tr></thead><tbody>{lines.map(l=><tr key={`${l.productId}:${l.branch}`}><td><b>{l.code}</b><small>{l.name}</small></td><td>{l.branch}</td><td>{qty(l.requiredMilli)}</td><td>{l.recordedMilli===null?'Unknown':qty(l.recordedMilli)}</td><td>{date(l.checkedAt)}</td><td><button onClick={()=>setLines(old=>old.filter(x=>x.productId!==l.productId||x.branch!==l.branch))}>Remove</button></td></tr>)}</tbody></table></div>}
   </div>
+  <CheckerMonitor branch={activeBranch} onLookup={code=>{setQuery(code);setExact(true);setCamera(false);void search(code,true);window.scrollTo({top:0,behavior:'smooth'});}}/>
   <CheckerRequests branch={activeBranch} lines={lines} onSent={sent=>setLines(old=>old.filter(l=>!sent.some(x=>x.productId===l.productId&&x.branch===l.branch&&x.requiredMilli===l.requiredMilli&&x.checkedAt===l.checkedAt)))}/>
  </section>;
 }

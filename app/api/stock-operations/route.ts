@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { getHubMember, allowedWorkspaces, canManageAccess, canWrite, type HubMember } from '../access';
 import { isFullAccess, isStockManager, canCreate, canTransition, validateStockLines, STOCK_DUTIES } from './stock-domain.mjs';
 
+import {monitorSummarySql,monitorRowsSql,monitorBindings,monitorStatuses,saveMinimumSql,validMinimum} from './checker-monitor.mjs';
 import { searchSql, comparisonSql, barcodeSql } from './checker-domain.mjs';
 
 type Row = Record<string, string | number | null>;
@@ -54,6 +55,14 @@ export async function GET(req:Request){
   const q=clean(url.searchParams.get('q'),80);
   const page=Math.min(1000,Math.max(1,Number.parseInt(url.searchParams.get('page')||'1',10)||1));
   const id=clean(url.searchParams.get('id'),80);
+  if(url.searchParams.get('mode')==='checker_monitor'){
+   if(!branch||!permission(ctx,branch).exists)return err('Select an authorised branch.',403);
+   const filter=clean(url.searchParams.get('status'))||'all';
+   if(!monitorStatuses.includes(filter))return err('Invalid monitoring filter.');
+   const args=monitorBindings(branch,q.toLowerCase(),clean(url.searchParams.get('category'),80).toLowerCase());
+   const [summary,rows]=await env.DB.batch<Row>([env.DB.prepare(monitorSummarySql).bind(...args),env.DB.prepare(monitorRowsSql).bind(...args,filter,filter,(page-1)*50)]);
+   return out({summary:summary.results,rows:rows.results.slice(0,50),more:rows.results.length>50,page,can_edit:canWrite(ctx.member)&&permission(ctx,branch).manager,checked_at:new Date().toISOString()});
+  }
   if(url.searchParams.get('mode')==='checker_requests'){
    const permitted=JSON.stringify(ctx.locations.map(w=>w.name));
    const result=await env.DB.prepare(`SELECT r.*,d.status AS transfer_status,d.document_number AS transfer_number,d.created_by AS transfer_creator,d.reviewed_by AS transfer_reviewer,d.received_by,d.received_at,d.decision_note AS transfer_note FROM stock_checker_requests r LEFT JOIN stock_ops_documents d ON d.id=r.id WHERE (r.source_branch IN (SELECT value FROM json_each(?)) OR r.destination_branch IN (SELECT value FROM json_each(?))) AND (?='' OR r.source_branch=? OR r.destination_branch=?) AND (?='' OR r.id=?) ORDER BY r.created_at DESC,r.id DESC LIMIT 51 OFFSET ?`).bind(permitted,permitted,branch,branch,branch,id,id,id?0:(page-1)*50).all<Row>();
@@ -114,6 +123,15 @@ export async function POST(req:Request){
   const ctx=await authorise();if(!ctx)return err('Hub access required.',403);
   const action=clean(body.action,20);
   if(!canWrite(ctx.member))return err('Read-only Hub users cannot change stock documents.',403);
+  if(action==='minimum_save'){
+   const branch=clean(body.branch_name),productId=body.product_id,minimum=body.minimum_milli,reason=clean(body.reason,600);
+   if(!ctx.locations.some(w=>w.name===branch)||!permission(ctx,branch).manager)return err('Only an authorised branch stock manager may change minimums.',403);
+   if(typeof productId!=='number'||!Number.isSafeInteger(productId)||productId<1||!validMinimum(minimum)||!reason)return err('Enter a valid product, positive minimum or disable, and reason.');
+   const product=await env.DB.prepare('SELECT id FROM catalogue_products WHERE id=? AND active=1').bind(productId).first<Row>();
+   if(!product)return err('Product is no longer active.',404);
+   await env.DB.prepare(saveMinimumSql).bind(branch,productId,minimum,ctx.member.email,new Date().toISOString(),reason).run();
+   return out({ok:true});
+  }
   if(action==='request_create'){
    const dest=clean(body.destination_branch),source=clean(body.source_branch),id=clean(body.client_request_id,64),notes=clean(body.notes,600);
    if(!ctx.locations.some(w=>w.name===dest)||!ctx.locations.some(w=>w.name===source)||source===dest)return err('Select two different authorised branches.',403);
