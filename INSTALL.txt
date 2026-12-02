@@ -1,0 +1,47 @@
+MALIKS GROUP HUB — PHASE 21 / CENTRAL WEBSITE QUOTATION INBOX
+
+PART A: INTERNAL INBOX (install first)
+1. Back up / commit your working Hub source. Extract this ZIP OUTSIDE your repository.
+2. Open PowerShell in the ROOT of mos00000006/maliksgroupza (where package.json exists).
+3. Run node "FULL_PATH_TO_EXTRACTED_FOLDER/apply-phase21.mjs" (use actual path).
+   The script copies PATCH_FILES into the repository and updates four specific anchors
+   in app/ecommerce-control.tsx; it refuses mismatched source or conflicting files.
+4. Review git diff and git status. Run npm run check. Apply the migration locally
+   with npm run db:migrate:local and verify the protected Website Quotations tab.
+5. Commit the changed/new files, push origin main using your usual GitHub workflow.
+   Verify the deployment workflow applies D1 migrations. If not, use the existing
+   authorised production migration procedure (npm run db:migrate:production) before
+   using the new tab. Back up D1 first. Do not delete existing tables or migrations.
+6. Verify a synthetic test enquiry through the staff form. Confirm no order created,
+   unauthenticated and branch-only requests are denied, and customer records never cache.
+   Use a test/staging database where possible; don't put fake customer enquiries in production.
+
+PART B: DIRECT WEBSITE SUBMISSION (DO NOT activate until all prerequisites are met)
+The intake route is fail-closed without WEBSITE_QUOTE_TURNSTILE_SECRET. It does not
+use the existing orders API. CORS permits maliks.co.za and www.maliks.co.za only;
+CORS is not authentication. Turnstile is validated server-side (hostname and action).
+Before enabling, configure a Managed Cloudflare Turnstile widget restricted to your
+website hostnames, store the secret as an encrypted Worker secret (not a repo file),
+and apply an appropriate public rate-limit rule to the exact intake path. Confirm
+Cloudflare Access allows ONLY the exact public intake path and OPTIONS, while the
+staff inbox and other management routes remain protected. Never bypass the whole Hub.
+Confirm actual deployed API origin and TLS. Do not use a public hostname until the
+access rules, anti-abuse controls and privacy notice (direct submission and Turnstile)
+are verified. Test bad origins/tokens, retries, response loss, and denied staff access.
+Use real widget credentials for integration tests; do not share secret keys in chat.
+
+Upload XNEELO/pb-website-quote-submit.js into public_html only after these checks.
+Insert after the Phase 18 script, immediately above </body>:
+<script src="/pb-website-quote-submit.js" data-endpoint="https://YOUR-VERIFIED-HUB-HOST/api/ecommerce/website-quotation-intake" data-sitekey="YOUR-PUBLIC-TURNSTILE-SITE-KEY" defer></script>
+Replace both placeholders with verified values. Existing email remains available.
+Direct submission shows a server-issued confirmation reference only after successful
+storage. Retry unchanged in the same page to use the same request key; after a reload
+or edited form a new request can be generated. A separate browser history of confirmed
+server receipts is not yet provided. Staff can search by the original prepared reference.
+
+Phase 21 limitations: administrator/full-company access only. Requested branch is
+customer-supplied and is not an authorised workspace allocation. No salesperson
+assignment, status transitions, customer tracking, automated email, or order conversion
+until later phases. Manual email intake is not automated. No changes to public layout,
+orders, stock or prices. The new internal database contains personal information: review
+retention, access and backup controls. No live deployment or end-to-end tests performed.
