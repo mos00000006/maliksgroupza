@@ -1,5 +1,5 @@
-import {vehiclePublicRequest} from "../app/lib/vehicle-public";
-import {attendancePublicRequest,attendanceResponse} from "../app/lib/attendance-public";
+import { vehiclePublicRequest } from "../app/lib/vehicle-public";
+import { attendancePublicRequest, attendanceResponse } from "../app/lib/attendance-public";
 import { purgeExpiredAssessments } from "../app/lib/assessment-retention";
 import { assessmentPublicRequest, assessmentResponse } from "../app/lib/assessment-public";
 import { isD1DailyLimit, dailyLimitResponse } from "../app/lib/daily-limit";
@@ -164,121 +164,208 @@ function secure(response: Response) {
 const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
-    const url = new URL(request.url);
+      const url = new URL(request.url);
 
-    if (url.pathname === "/_vinext/image") {
-      const allowedWidths = [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES];
-      return secure(await handleImageOptimization(request, {
-        fetchAsset: (path) => env.ASSETS.fetch(new Request(new URL(path, request.url))),
-        transformImage: async (body, { width, format, quality }) => {
-          const result = await env.IMAGES.input(body).transform(width > 0 ? { width } : {}).output({ format, quality });
-          return result.response();
-        },
-      }, allowedWidths));
-    }
-
-    if (!vehiclePublicRequest(request) && !attendancePublicRequest(request) && !assessmentPublicRequest(request) && !isPublicAsset(url.pathname) && !isPublicPriceTagRequest(url.pathname, request.method)) {
-      let identity: AccessIdentity | null = null;
-      try {
-        identity = await getAccessIdentity(request, env, ctx);
-      } catch {
-        identity = null;
+      if (url.pathname === "/_vinext/image") {
+        const allowedWidths = [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES];
+        return secure(await handleImageOptimization(request, {
+          fetchAsset: (path) => env.ASSETS.fetch(new Request(new URL(path, request.url))),
+          transformImage: async (body, { width, format, quality }) => {
+            const result = await env.IMAGES.input(body).transform(width > 0 ? { width } : {}).output({ format, quality });
+            return result.response();
+          },
+        }, allowedWidths));
       }
 
-      if (!identity) {
-        const response = url.pathname.startsWith("/api/")
-          ? Response.json({ error: "Secure company sign-in is required." }, { status: 401 })
-          : accessPage(
+      // PHASE 21 - PUBLIC WEBSITE QUOTATION INTAKE
+
+      if (
+        url.pathname === "/api/ecommerce/website-quotation-intake" &&
+        ["POST", "OPTIONS"].includes(request.method)
+      ) {
+        const origin = request.headers.get("Origin") || "";
+
+        const allowedOrigins = [
+          "https://maliks.co.za",
+          "https://www.maliks.co.za",
+        ];
+
+        const corsHeaders = {
+          "Cache-Control": "no-store",
+          "Vary": "Origin",
+          ...(allowedOrigins.includes(origin)
+            ? { "Access-Control-Allow-Origin": origin }
+            : {}),
+        };
+
+        if (!allowedOrigins.includes(origin)) {
+          return secure(Response.json(
+            { error: "Invalid origin." },
+            { status: 403, headers: corsHeaders }
+          ));
+        }
+
+        if (request.method === "POST") {
+          const limiter = (
+            env as unknown as {
+              WEBSITE_QUOTE_LIMITER?: {
+                limit(input: { key: string }):
+                  Promise<{ success: boolean }>;
+              };
+            }
+          ).WEBSITE_QUOTE_LIMITER;
+
+          const ip =
+            request.headers.get("CF-Connecting-IP") || "unknown";
+
+          try {
+            if (!limiter) {
+              throw new Error("Rate limiter unavailable");
+            }
+
+            const { success } = await limiter.limit({
+              key: ip,
+            });
+
+            if (!success) {
+              return secure(Response.json(
+                {
+                  error: "Too many requests. Please try again later.",
+                },
+                {
+                  status: 429,
+                  headers: {
+                    ...corsHeaders,
+                    "Retry-After": "60",
+                  },
+                }
+              ));
+            }
+          } catch {
+            return secure(Response.json(
+              { error: "Online submission temporarily unavailable." },
+              { status: 503, headers: corsHeaders }
+            ));
+          }
+        }
+
+        const publicHeaders = new Headers(request.headers);
+
+        publicHeaders.delete("x-maliks-hub-user-email");
+        publicHeaders.delete("x-maliks-hub-user-name");
+
+        const publicRequest = new Request(request, {
+          headers: publicHeaders,
+        });
+
+        return secure(
+          await handler.fetch(publicRequest, env, ctx)
+        );
+      }
+
+      // END PHASE 21 PUBLIC QUOTATION INTAKE
+      if (!vehiclePublicRequest(request) && !attendancePublicRequest(request) && !assessmentPublicRequest(request) && !isPublicAsset(url.pathname) && !isPublicPriceTagRequest(url.pathname, request.method)) {
+        let identity: AccessIdentity | null = null;
+        try {
+          identity = await getAccessIdentity(request, env, ctx);
+        } catch {
+          identity = null;
+        }
+
+        if (!identity) {
+          const response = url.pathname.startsWith("/api/")
+            ? Response.json({ error: "Secure company sign-in is required." }, { status: 401 })
+            : accessPage(
               "Secure sign-in required",
               "This Hub is protected by PowerBuild company login. Ask the Hub owner if you need access.",
               401,
             );
-        return secure(response);
-      }
+          return secure(response);
+        }
 
-      const email = (identity?.email || "").trim().toLowerCase();
-      const fullName = (identity?.name || "").trim();
-      const { member } = await authorisedMember(email, fullName, env);
-      if (!email) {
-        return secure(Response.json({ error: "Your secure login did not provide an email address." }, { status: 401 }));
-      }
-      if (!member) {
-        if (url.pathname.startsWith("/api/"))
+        const email = (identity?.email || "").trim().toLowerCase();
+        const fullName = (identity?.name || "").trim();
+        const { member } = await authorisedMember(email, fullName, env);
+        if (!email) {
+          return secure(Response.json({ error: "Your secure login did not provide an email address." }, { status: 401 }));
+        }
+        if (!member) {
+          if (url.pathname.startsWith("/api/"))
+            return secure(Response.json(
+              { error: "This email has not been invited to the Hub." },
+              { status: 403 },
+            ));
+          return secure(accessPage(
+            "Invitation required",
+            `The signed-in account ${email} is not yet approved for the Maliks Group Hub.`,
+          ));
+        }
+
+        // Cashiers have a single, isolated workspace. Never let a till-only
+        // account reach legacy Hub API handlers merely by typing their URL.
+        if (member.role === SALES_TILLS_ROLE) {
+          const policy = cashierPathPolicy(url.pathname, request.method);
+          if (policy === "redirect") {
+            const destination = new URL("/tills", request.url);
+            destination.search = url.search;
+            return secure(Response.redirect(destination.toString(), 302));
+          }
+          if (policy === "deny") {
+            return secure(url.pathname.startsWith("/api/")
+              ? Response.json({ error: "Sales / Tills access is limited to the assigned checkout." }, { status: 403 })
+              : accessPage("Restricted till access", "Your account can use the sales checkout only."));
+          }
+        }
+
+        const canManage = ["Owner / Admin", "Developer / Technical Admin"].includes(member.role);
+        if (
+          ["Viewer", "Read only"].includes(member.role) &&
+          !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
+          url.pathname !== "/api/team/accept"
+        )
           return secure(Response.json(
-            { error: "This email has not been invited to the Hub." },
+            { error: "Viewer access is read-only." },
             { status: 403 },
           ));
-        return secure(accessPage(
-          "Invitation required",
-          `The signed-in account ${email} is not yet approved for the Maliks Group Hub.`,
-        ));
+        if (
+          request.method !== "GET" &&
+          url.pathname.startsWith("/api/team") &&
+          member.role !== "Owner / Admin" &&
+          url.pathname !== "/api/team/accept"
+        )
+          return secure(Response.json(
+            { error: "Only the Hub owner can manage team access." },
+            { status: 403 },
+          ));
+        if (
+          request.method === "POST" &&
+          url.pathname === "/api/workspaces" &&
+          !canManage
+        )
+          return secure(Response.json(
+            { error: "Manager access is required to create a store." },
+            { status: 403 },
+          ));
+
+        const trustedHeaders = new Headers(request.headers);
+        trustedHeaders.delete("x-maliks-hub-user-email");
+        trustedHeaders.delete("x-maliks-hub-user-name");
+        trustedHeaders.set("x-maliks-hub-user-email", email);
+        trustedHeaders.set("x-maliks-hub-user-name", fullName || email);
+        request = new Request(request, { headers: trustedHeaders });
       }
 
-      // Cashiers have a single, isolated workspace. Never let a till-only
-      // account reach legacy Hub API handlers merely by typing their URL.
-      if (member.role === SALES_TILLS_ROLE) {
-        const policy = cashierPathPolicy(url.pathname, request.method);
-        if (policy === "redirect") {
-          const destination = new URL("/tills", request.url);
-          destination.search = url.search;
-          return secure(Response.redirect(destination.toString(), 302));
-        }
-        if (policy === "deny") {
-          return secure(url.pathname.startsWith("/api/")
-            ? Response.json({ error: "Sales / Tills access is limited to the assigned checkout." }, { status: 403 })
-            : accessPage("Restricted till access", "Your account can use the sales checkout only."));
-        }
+      const response = await handler.fetch(request, env, ctx);
+      if (response.status >= 500) {
+        // Framework routes can catch a D1 exception and return a generic 500.
+        // Confirm quota exhaustion before replacing it with a limit message.
+        if (isD1DailyLimit(await response.clone().text())) return secure(dailyLimitResponse(request));
+        try { await env.DB.prepare("SELECT 1 AS hub_availability").first(); }
+        catch (error) { if (isD1DailyLimit(error)) return secure(dailyLimitResponse(request)); }
       }
-
-      const canManage = ["Owner / Admin", "Developer / Technical Admin"].includes(member.role);
-      if (
-        ["Viewer", "Read only"].includes(member.role) &&
-        !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
-        url.pathname !== "/api/team/accept"
-      )
-        return secure(Response.json(
-          { error: "Viewer access is read-only." },
-          { status: 403 },
-        ));
-      if (
-        request.method !== "GET" &&
-        url.pathname.startsWith("/api/team") &&
-        member.role !== "Owner / Admin" &&
-        url.pathname !== "/api/team/accept"
-      )
-        return secure(Response.json(
-          { error: "Only the Hub owner can manage team access." },
-          { status: 403 },
-        ));
-      if (
-        request.method === "POST" &&
-        url.pathname === "/api/workspaces" &&
-        !canManage
-      )
-        return secure(Response.json(
-          { error: "Manager access is required to create a store." },
-          { status: 403 },
-        ));
-
-      const trustedHeaders = new Headers(request.headers);
-      trustedHeaders.delete("x-maliks-hub-user-email");
-      trustedHeaders.delete("x-maliks-hub-user-name");
-      trustedHeaders.set("x-maliks-hub-user-email", email);
-      trustedHeaders.set("x-maliks-hub-user-name", fullName || email);
-      request = new Request(request, { headers: trustedHeaders });
-    }
-
-    const response=await handler.fetch(request, env, ctx);
-    if(response.status>=500){
-      // Framework routes can catch a D1 exception and return a generic 500.
-      // Confirm quota exhaustion before replacing it with a limit message.
-      if(isD1DailyLimit(await response.clone().text()))return secure(dailyLimitResponse(request));
-      try{await env.DB.prepare("SELECT 1 AS hub_availability").first();}
-      catch(error){if(isD1DailyLimit(error))return secure(dailyLimitResponse(request));}
-    }
-    return secure(response);
-    } catch(error) {
-      if(isD1DailyLimit(error))return secure(dailyLimitResponse(request));
+      return secure(response);
+    } catch (error) {
+      if (isD1DailyLimit(error)) return secure(dailyLimitResponse(request));
       throw error;
     }
   },
@@ -302,22 +389,22 @@ const __attendanceBaseWorker = ({
   },
 });
 const attendanceWorker = {
- ...__attendanceBaseWorker,
- async fetch(request:Request,env:Env,ctx:ExecutionContext){
-  return attendanceResponse(request,await __attendanceBaseWorker.fetch(request,env,ctx));
- }
+  ...__attendanceBaseWorker,
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    return attendanceResponse(request, await __attendanceBaseWorker.fetch(request, env, ctx));
+  }
 };
 const __fleetBaseWorker = (attendanceWorker);
 const fleetWorker = {
- ...__fleetBaseWorker,
- async fetch(request:Request,env:Env,ctx:ExecutionContext){
-  const response=await __fleetBaseWorker.fetch(request,env,ctx);
-  if(!/^\/p\/vehicle\/[a-f0-9]{64}\/?$/.test(new URL(request.url).pathname))return response;
-  const result=new Response(response.body,response);
-  result.headers.set('referrer-policy','no-referrer');
-  result.headers.set('cache-control','no-store');
-  result.headers.set('x-robots-tag','noindex, nofollow');
-  return result;
- }
+  ...__fleetBaseWorker,
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    const response = await __fleetBaseWorker.fetch(request, env, ctx);
+    if (!/^\/p\/vehicle\/[a-f0-9]{64}\/?$/.test(new URL(request.url).pathname)) return response;
+    const result = new Response(response.body, response);
+    result.headers.set('referrer-policy', 'no-referrer');
+    result.headers.set('cache-control', 'no-store');
+    result.headers.set('x-robots-tag', 'noindex, nofollow');
+    return result;
+  }
 };
 export default fleetWorker;

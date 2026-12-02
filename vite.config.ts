@@ -35,6 +35,16 @@ const independentCloudflareConfig = {
     },
   ],
   assets: { binding: "ASSETS" },
+  ratelimits: [
+  {
+    name: "WEBSITE_QUOTE_LIMITER",
+    namespace_id: "210021",
+    simple: {
+      limit: 10,
+      period: 60 as const,
+    },
+  },
+],
   triggers: {
     crons: ["0 * * * *"],
   },
