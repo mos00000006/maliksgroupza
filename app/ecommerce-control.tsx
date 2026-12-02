@@ -3,8 +3,9 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import styles from "./ecommerce-control.module.css";
 import EcommerceStoreManager from "./ecommerce-store-manager";
+import WebsiteQuotations from "./website-quotations";
 
-type Tab = "Overview" | "Products" | "Orders" | "B2B Accounts" | "Settings" | "Stores";
+type Tab = "Overview" | "Products" | "Orders" | "B2B Accounts" | "Settings" | "Stores" | "Website Quotations";
 type Product = {
   id: number; code: string; name: string; category: string; image_url: string;
   b2c_enabled: number; b2b_enabled: number; retail_price_inc_vat: number; wholesale_price_ex_vat: number;
@@ -105,7 +106,7 @@ export default function EcommerceControl() {
       <div className={styles.storeLinks}><a href="/shop" target="_blank" rel="noreferrer">Open B2C Store ↗</a><a href="/wholesale-shop" target="_blank" rel="noreferrer">Open B2B Store ↗</a></div>
     </div>
 
-    <nav className={styles.tabs}>{(["Overview","Products","Orders","B2B Accounts","Stores","Settings"] as Tab[]).map((item) => <button key={item} className={tab === item ? styles.active : ""} onClick={() => setTab(item)}>{item}</button>)}</nav>
+    <nav className={styles.tabs}>{(["Overview","Products","Orders","Website Quotations","B2B Accounts","Stores","Settings"] as Tab[]).map((item) => <button key={item} className={tab === item ? styles.active : ""} onClick={() => setTab(item)}>{item}</button>)}</nav>
 
     
     {tab === "Overview" && <div className={styles.content}>
@@ -125,6 +126,8 @@ export default function EcommerceControl() {
       {loading ? <p className={styles.loading}>Loading products…</p> : <div className={styles.productList}>{products.map((product) => <ProductEditor key={product.id} product={product} save={saveProduct} canManagePricing={canManagePricing} />)}</div>}
       <div className={styles.pager}><button disabled={productPage <= 1} onClick={() => void loadProducts(productPage - 1, q)}>← Previous</button><span>Page {productPage} of {productPages}</span><button disabled={productPage >= productPages} onClick={() => void loadProducts(productPage + 1, q)}>Next →</button></div>
     </div>}
+
+    {tab === "Website Quotations" && <WebsiteQuotations />}
 
     {tab === "Orders" && <div className={styles.content}>
       <div className={styles.panelHead}><div><small>ONLINE ORDER DESK</small><h3>B2C & B2B orders</h3></div><button onClick={() => void loadOrders()}>Refresh</button></div>
