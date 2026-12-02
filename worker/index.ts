@@ -1,3 +1,7 @@
+import {vehiclePublicRequest} from "../app/lib/vehicle-public";
+import {attendancePublicRequest,attendanceResponse} from "../app/lib/attendance-public";
+import { purgeExpiredAssessments } from "../app/lib/assessment-retention";
+import { assessmentPublicRequest, assessmentResponse } from "../app/lib/assessment-public";
 import { isD1DailyLimit, dailyLimitResponse } from "../app/lib/daily-limit";
 import { isPublicPriceTagRequest } from "../app/lib/price-tags";
 import { cashierPathPolicy, SALES_TILLS_ROLE } from "../app/lib/tills-route-policy";
@@ -173,7 +177,7 @@ const worker = {
       }, allowedWidths));
     }
 
-    if (!isPublicAsset(url.pathname) && !isPublicPriceTagRequest(url.pathname, request.method)) {
+    if (!vehiclePublicRequest(request) && !attendancePublicRequest(request) && !assessmentPublicRequest(request) && !isPublicAsset(url.pathname) && !isPublicPriceTagRequest(url.pathname, request.method)) {
       let identity: AccessIdentity | null = null;
       try {
         identity = await getAccessIdentity(request, env, ctx);
@@ -284,4 +288,36 @@ const worker = {
   },
 };
 
-export default worker;
+const __assessmentBaseWorker = (worker);
+const __attendanceBaseWorker = ({
+  ...__assessmentBaseWorker,
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    // Preserve the complete existing response path, including QR handling and security headers.
+    return assessmentResponse(request, await __assessmentBaseWorker.fetch(request, env, ctx));
+  },
+  async scheduled(controller: unknown, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(purgeExpiredAssessments(env));
+    const previousScheduled = Reflect.get(__assessmentBaseWorker, "scheduled");
+    if (typeof previousScheduled === "function") return previousScheduled.call(__assessmentBaseWorker, controller, env, ctx);
+  },
+});
+const attendanceWorker = {
+ ...__attendanceBaseWorker,
+ async fetch(request:Request,env:Env,ctx:ExecutionContext){
+  return attendanceResponse(request,await __attendanceBaseWorker.fetch(request,env,ctx));
+ }
+};
+const __fleetBaseWorker = (attendanceWorker);
+const fleetWorker = {
+ ...__fleetBaseWorker,
+ async fetch(request:Request,env:Env,ctx:ExecutionContext){
+  const response=await __fleetBaseWorker.fetch(request,env,ctx);
+  if(!/^\/p\/vehicle\/[a-f0-9]{64}\/?$/.test(new URL(request.url).pathname))return response;
+  const result=new Response(response.body,response);
+  result.headers.set('referrer-policy','no-referrer');
+  result.headers.set('cache-control','no-store');
+  result.headers.set('x-robots-tag','noindex, nofollow');
+  return result;
+ }
+};
+export default fleetWorker;

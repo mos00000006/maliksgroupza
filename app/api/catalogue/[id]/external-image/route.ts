@@ -4,7 +4,9 @@ import { initCatalogueTable } from "../../shared";
 
 const allowedHost = (hostname: string) => {
   const clean = hostname.toLowerCase();
-  return clean === "pulsetiles.co.za" || clean.endsWith(".pulsetiles.co.za");
+  const torkcraftImageHost = clean === "b2c.et-dev.co.za";
+  const hamiltonsImageHost = clean === "hamiltonsbrush.co.za" || clean === "www.hamiltonsbrush.co.za";
+  return hamiltonsImageHost || torkcraftImageHost || clean === "pulsetiles.co.za" || clean.endsWith(".pulsetiles.co.za");
 };
 
 export async function GET(

@@ -1,4 +1,6 @@
 "use client";
+import FleetEntry from "./vehicles/fleet-entry";
+import AttendancePanel from "./attendance/attendance-panel";
 
 import { useEffect, useMemo, useState } from "react";
 import { downloadEmployeeWarningPdf } from "./employee-warning-pdf";
@@ -1017,6 +1019,8 @@ The PDF has been downloaded on this device. Please attach the downloaded payslip
 
   return (
     <section className="employeeRecords">
+      <FleetEntry/>
+      <AttendancePanel key={workspace} workspace={workspace} onUpdated={() => { void load(workspace); }} />
       <style>{CSS}</style>
       {message && <div className="toast">{message}</div>}
 

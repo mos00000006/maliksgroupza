@@ -1,0 +1,37 @@
+0 verbose cli C:\Program Files\nodejs\node.exe C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js
+1 info using npm@11.20.0
+2 info using node@v26.13.0
+3 silly config load:file:C:\Program Files\nodejs\node_modules\npm\npmrc
+4 silly config load:file:C:\Users\Administrator\Documents\websites\Busterbuild Hardware\maliksgroupza\.npmrc
+5 silly config load:file:C:\Users\Administrator\.npmrc
+6 silly config load:file:C:\Users\Administrator\AppData\Roaming\npm\etc\npmrc
+7 verbose title npm run db:migrate:localnpm.cmd run db:migrate:localnpm.cmd run db:migrate:local
+8 verbose argv "run" "db:migrate:localnpm.cmd" "run" "db:migrate:localnpm.cmd" "run" "db:migrate:local"
+9 verbose logfile logs-max:10 dir:C:\Users\Administrator\Documents\websites\Busterbuild Hardware\maliksgroupza\.sites-runtime\npm-cache\_logs\2026-12-02T08_16_23_197Z-
+10 verbose logfile C:\Users\Administrator\Documents\websites\Busterbuild Hardware\maliksgroupza\.sites-runtime\npm-cache\_logs\2026-12-02T08_16_23_197Z-debug-0.log
+11 silly logfile start cleaning logs, removing 1 files
+12 verbose stack Error: Missing script: "db:migrate:localnpm.cmd"
+12 verbose stack
+12 verbose stack Did you mean this?
+12 verbose stack   npm run db:migrate:local # run the "db:migrate:local" package script
+12 verbose stack
+12 verbose stack To see a list of scripts, run:
+12 verbose stack   npm run
+12 verbose stack     at #run (C:\Program Files\nodejs\node_modules\npm\lib\commands\run.js:115:13)
+12 verbose stack     at async RunScript.exec (C:\Program Files\nodejs\node_modules\npm\lib\commands\run.js:44:7)
+12 verbose stack     at async Npm.exec (C:\Program Files\nodejs\node_modules\npm\lib\npm.js:193:9)
+12 verbose stack     at async module.exports (C:\Program Files\nodejs\node_modules\npm\lib\cli\entry.js:67:5)
+13 error Missing script: "db:migrate:localnpm.cmd"
+13 error
+13 error Did you mean this?
+13 error   npm run db:migrate:local # run the "db:migrate:local" package script
+13 error
+13 error To see a list of scripts, run:
+13 error   npm run
+14 verbose cwd C:\Users\Administrator\Documents\websites\Busterbuild Hardware\maliksgroupza
+15 verbose os Windows_NT 10.0.26300
+16 verbose node v26.13.0
+17 verbose npm  v11.20.0
+18 verbose exit 1
+19 verbose code 1
+20 error A complete log of this run can be found in: C:\Users\Administrator\Documents\websites\Busterbuild Hardware\maliksgroupza\.sites-runtime\npm-cache\_logs\2026-12-02T08_16_23_197Z-debug-0.log

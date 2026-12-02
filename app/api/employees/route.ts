@@ -15,7 +15,7 @@ import {
 } from "./shared";
 
 type DbRow = Record<string, string | number | null>;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const clean = (value: unknown) => String(value ?? "").trim();
 const int = (value: unknown) => Math.max(0, Math.round(Number(value) || 0));
 const money = (value: unknown) => Math.round(Math.max(0, Number(value) || 0) * 100) / 100;

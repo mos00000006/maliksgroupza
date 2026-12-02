@@ -1,4 +1,5 @@
 "use client";
+import AssessmentCentreLink from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import WorkspacesModal, { type WorkspaceTask } from "./workspaces-modal";
 import SidekickModal from "./sidekick-modal";
@@ -1696,7 +1697,7 @@ export default function Home() {
               <i>HR</i>
               <span>
                 <b>Human Resources</b>
-                <small>Employee Records only</small>
+                <small>Employee Records & assessments</small>
               </span>
             </div>
             <p>EMPLOYEE RECORDS</p>
@@ -1837,6 +1838,7 @@ export default function Home() {
             <small>{currentUser.role || "Hub member"}</small>
           </span>
         </div>
+      {(currentUser.access_scope === "Full company" || currentUser.role === "Human Resource (HR)") && <AssessmentCentreLink href="/assessments" style={{display:"block",margin:"12px 4px",padding:"12px",background:"#ffd82d",color:"#142b3d",borderRadius:6,fontSize:12,fontWeight:800,textDecoration:"none"}}>HR assessments &amp; candidate tests ↗</AssessmentCentreLink>}
       </aside>
       {mobileNavOpen && (
         <button
@@ -2699,7 +2701,7 @@ export default function Home() {
               {memberDraft.role === HUMAN_RESOURCE_ROLE && (
                 <div className="accessEditNotice">
                   <span>
-                    <b>Human Resource (HR) — Employee Records only</b><br />
+                    <b>Human Resource (HR) — Employee Records & assessments</b><br />
                     This user is restricted to one assigned store. They cannot view tasks, dashboards, financials,
                     wholesale, SOPs, catalogue, company workspaces, AI Sidekick or Hub task notifications.
                   </span>
@@ -2732,7 +2734,7 @@ export default function Home() {
                 <div className="workspaceAccessPicker singleWorkspacePicker">
                   <b>
                     {memberDraft.role === HUMAN_RESOURCE_ROLE
-                      ? "Store assigned to this HR user (Employee Records only)"
+                      ? "Store assigned to this HR user (Employee Records & assessments)"
                       : memberDraft.role === BRANCH_STOCK_ROLE
                         ? "Branch assigned to this Stock Orders user"
                         : memberDraft.role === SALES_TILLS_ROLE
@@ -2908,7 +2910,7 @@ export default function Home() {
                 <b>Managers</b> — manage only their selected stores or departments
               </p>
               <p>
-                <b>Human Resource (HR)</b> — Employee Records only for one assigned store; may maintain staff files,
+                <b>Human Resource (HR)</b> — Employee Records & assessments for one assigned store; may maintain staff files,
                 attendance, lateness, warnings and HR history, but has no access to tasks, company dashboards or Hub task notifications
               </p>
               <p>

@@ -19,7 +19,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply maliks-group-hub-db --local --config infrastructure/wrangler.jsonc",
     "db:migrate:production": "npm run config:production && wrangler d1 migrations apply maliks-group-hub-db --remote --config .deploy/wrangler.jsonc",
-    "prebuild": "node scripts/install-assessment-centre.mjs"
+    "prebuild": "node scripts/install-assessment-centre.mjs && node scripts/install-paint-tag-search.mjs && node scripts/install-colour-variant-code.mjs && node scripts/install-auto-colour-catalogue.mjs && node scripts/install-torkcraft-images.mjs && node scripts/install-hamiltons-images.mjs"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",
