@@ -41,3 +41,87 @@
 .poRegister .poOutstanding{min-width:900px;}.poRegister .poOutstanding tbody tr{background:#fff!important;}.poRegister .poOutstanding td:nth-child(5){min-width:330px;}.poRegister .poCount{display:flex;gap:75px;padding:6px 12px;}
 .poRegister .poLink{font:inherit;color:inherit;text-align:left;background:none;border:0;padding:0;cursor:pointer;}.poRegister .poLink:hover{text-decoration:underline;}.poRegister .poLink:focus-visible{outline:2px solid #d4a017;}
 .poRegister .poSheetTabs{display:flex;flex-wrap:wrap;gap:0;background:#f4f6f8;border-top:1px solid #d1d7da;padding-left:12px;}.poRegister .poSheetTabs button{background:transparent;color:#20394c;border:0;border-bottom:3px solid transparent;font:inherit;font-weight:700;padding:13px 17px;cursor:pointer;}.poRegister .poSheetTabs button.active{background:#e3e9f0;border-bottom-color:#0a2a3f;color:#0a2a3f;}.poRegister .poSheetTabs button:focus-visible{outline:2px solid #d4a017;outline-offset:-2px;}
+
+/* V8 presentation only — all selectors scoped to the purchase order module. */
+.poRegister.poProfessional{--po-surface:#f4f6f9;--po-line:#dce4eb;--po-text:#0a2a3f;--po-muted:#536779;min-width:0;max-width:100%;}
+.poProfessional .poToolbar{align-items:flex-start;gap:16px;padding:6px 0 0;margin-bottom:10px;}
+.poProfessional .poToolbar h2{font-size:clamp(21px,2.2vw,30px);font-weight:800;letter-spacing:-.035em;line-height:1.2;}
+.poProfessional .poToolbar p{color:var(--po-muted);font-size:13px;margin:7px 0 0;line-height:1.5;}
+.poProfessional .poToolbar small{color:#816316;font-size:11px;letter-spacing:.1em;}
+.poProfessional .poActions{gap:8px;align-items:center;}
+.poProfessional .poButton,.poProfessional .poSave{min-height:36px;border-radius:9px;font-size:12px;line-height:1.3;transition:background .15s,border-color .15s;}
+.poProfessional .poButton:hover:not(:disabled){background:#eef3f7;border-color:#a8b7c4;}
+.poProfessional .poSave{background:#e5b331;border-color:#d4a017;color:#102b3c;box-shadow:0 2px 3px #0a2a3f0a;}
+.poProfessional .poSave:hover:not(:disabled){background:#efc34b;}
+.poProfessional button:focus-visible,.poProfessional .poTableScroll:focus-visible{outline:2px solid #956a00;outline-offset:2px;}
+.poProfessional .poLive{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;color:#17623e;background:#ecf7f0;border:1px solid #cfe7d8;border-radius:9px;padding:10px 12px;margin:12px 0 20px;line-height:1.5;}
+.poProfessional .poLiveDot{width:8px;height:8px;border-radius:50%;background:currentColor;flex:0 0 8px;}
+.poProfessional .poLiveError{color:#9d2831;background:#fff1f1;border-color:#f0c9cd;}
+.poProfessional .poLivePaused{color:#805b09;background:#fff8e5;border-color:#ead9a9;}
+.poProfessional .poSheetTabs{display:flex;flex-wrap:wrap;gap:6px;background:#eef2f6;padding:5px;border:1px solid var(--po-line);border-radius:12px;margin:0 0 14px;}
+.poProfessional .poSheetTabs button{display:flex;align-items:center;justify-content:center;gap:8px;flex:1 1 140px;padding:11px 12px;border:1px solid transparent;border-radius:8px;background:transparent;font-size:13px;color:#344d60;white-space:normal;}
+.poProfessional .poSheetTabs button.active{background:var(--po-navy);color:white;border-color:var(--po-navy);box-shadow:0 2px 4px #0a2a3f20;}
+.poProfessional .poTabNumber{font-size:11px;opacity:.7;font-variant-numeric:tabular-nums;}
+.poProfessional .poSheetFilters{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;margin:0 0 14px;padding:14px;background:white;border:1px solid var(--po-line);border-radius:12px;}
+.poProfessional .poSheetFilters label{flex:1 1 180px;min-width:0;font-size:12px;color:#354e61;}
+.poProfessional .poSheetFilters label:first-child{flex:1 1 240px;}
+.poProfessional .poSheetFilters input,.poProfessional .poSheetFilters select{font-weight:500;font-size:13px;min-height:40px;}
+.poProfessional .poClear{min-height:40px;}
+.poProfessional .poSheet{border:1px solid var(--po-line);border-radius:14px;box-shadow:0 2px 10px #0a2a3f06;margin:0 0 16px;}
+.poProfessional .poSectionHead{padding:20px 20px 15px;border-bottom:1px solid var(--po-line);}
+.poProfessional .poSheetTitle{background:transparent;color:var(--po-navy);padding:0;font-size:16px;letter-spacing:.01em;line-height:1.4;}
+.poProfessional .poSectionHead p{color:var(--po-muted);font-size:13px;line-height:1.55;margin:6px 0 0;}
+.poProfessional .poMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:18px 20px 0;}
+.poProfessional .poMetric{background:#fff;border:1px solid var(--po-line);border-top:3px solid var(--po-navy);border-radius:11px;text-align:left;padding:16px;display:flex;flex-direction:column;gap:8px;color:var(--po-text);cursor:pointer;min-width:0;}
+.poProfessional .poMetricAttention{border-top-color:#d4a017;}
+.poProfessional .poMetricGood{border-top-color:#27845a;}
+.poProfessional .poMetric:hover:not(:disabled){background:#f8fafc;box-shadow:0 2px 8px #0a2a3f0c;}
+.poProfessional .poMetric>span{font-size:12px;font-weight:700;color:#465e70;}
+.poProfessional .poMetric strong{font-size:30px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums;}
+.poProfessional .poMetric small{font-size:11px;color:var(--po-muted);line-height:1.4;}
+.poProfessional .poSummaryWrap{max-width:none;padding:20px;}
+.poProfessional .poOverviewHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;}
+.poProfessional .poOverviewHead h4{font-size:15px;margin:0;}
+.poProfessional .poOverviewHead>span{font-size:12px;color:var(--po-muted);}
+.poProfessional .poStatusRows{border:1px solid var(--po-line);border-radius:11px;overflow:hidden;}
+.poProfessional .poStatusRow{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;text-align:left;background:white;border:0;border-bottom:1px solid var(--po-line);cursor:pointer;color:var(--po-navy);}
+.poProfessional .poStatusRow:last-child{border-bottom:0;}
+.poProfessional .poStatusRow:hover:not(:disabled){background:#f6f8fa;}
+.poProfessional .poStatusDescription{display:flex;align-items:flex-start;gap:9px 14px;flex-wrap:wrap;}
+.poProfessional .poStatusDescription>small{font-size:12px;color:var(--po-muted);align-self:center;}
+.poProfessional .poStatusCount{display:flex;align-items:center;gap:14px;font-size:16px;font-weight:800;font-variant-numeric:tabular-nums;}
+.poProfessional .poStatusCount>span{color:#8394a3;font-size:19px;}
+.poProfessional .poPill{display:inline-block;font-size:11px;font-weight:750;line-height:1.3;border:1px solid transparent;border-radius:6px;padding:5px 8px;white-space:normal;}
+.poProfessional .poTone-good{background:#e4f5eb;color:#17623e;border-color:#c7e8d3;}
+.poProfessional .poTone-attention{background:#fff3d5;color:#815500;border-color:#eedca5;}
+.poProfessional .poTone-info{background:#e9f1ff;color:#214d91;border-color:#cddcf3;}
+.poProfessional .poTone-muted{background:#eef1f4;color:#52616f;border-color:#dde3e9;}
+.poProfessional .poTableTools{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;font-size:13px;color:var(--po-muted);background:#f9fbfc;border-bottom:1px solid var(--po-line);}
+.poProfessional .poTableTools strong{color:var(--po-navy);}
+.poProfessional .poTableScroll{max-height:64vh;overflow:auto;overscroll-behavior-x:contain;}
+.poProfessional .poGrid{border-collapse:separate;border-spacing:0;font-size:12px;min-width:100%;table-layout:auto;}
+.poProfessional .poGrid.poCompact{min-width:930px;}
+.poProfessional .poGrid.poExpanded{min-width:2250px;}
+.poProfessional .poGrid.poOutstanding{min-width:880px;}
+.poProfessional .poGrid th,.poProfessional .poGrid td{min-width:100px;max-width:250px;padding:12px 10px;border:0;border-bottom:1px solid var(--po-line);vertical-align:middle;line-height:1.45;}
+.poProfessional .poGrid th{position:sticky;top:0;z-index:2;background:#0a2a3f;color:white;font-size:11px;font-weight:700;white-space:nowrap;}
+.poProfessional .poGrid td:nth-child(5){min-width:120px;}
+.poProfessional .poGrid.poExpanded td:nth-child(5){min-width:200px;}
+.poProfessional .poGrid.poOutstanding td:nth-child(5){min-width:230px;}
+.poProfessional .poGrid tbody tr:nth-child(odd),.poProfessional .poGrid.poOutstanding tbody tr:nth-child(odd){background:#fff!important;}
+.poProfessional .poGrid tbody tr:nth-child(even),.poProfessional .poGrid.poOutstanding tbody tr:nth-child(even){background:#f4f7fa!important;}
+.poProfessional .poGrid tbody tr:hover,.poProfessional .poGrid.poOutstanding tbody tr:hover{background:#eaf1f7!important;}
+.poProfessional .poGrid .poLink{font-weight:800;color:#154f77;text-decoration:underline;text-underline-offset:3px;}
+.poProfessional .poStatusSelect{font-size:11px;font-weight:700;padding:6px;min-height:34px;min-width:110px;}
+.poProfessional .poRowActions{display:flex;gap:5px;align-items:center;white-space:nowrap;}
+.poProfessional .poRowActions .poButton{min-height:32px;padding:6px 8px;}
+.poProfessional .poEmpty{display:flex;flex-direction:column;gap:7px;align-items:center;text-align:center;padding:44px 16px;color:var(--po-muted);font-size:13px;}
+.poProfessional .poEmpty strong{color:var(--po-navy);font-size:16px;}
+.poProfessional .poEditor{border-top:3px solid #d4a017;box-shadow:0 3px 16px #0a2a3f08;scroll-margin-top:16px;}
+.poProfessional .poEditorHint{font-size:13px;color:var(--po-muted);line-height:1.5;margin:0 0 12px;}
+.poProfessional .poFormSection{grid-column:1/-1;background:#eef3f7;color:var(--po-navy);border-radius:8px;padding:10px 12px;font-size:13px;margin:10px 0 0;}
+.poProfessional .poForm input,.poProfessional .poForm textarea,.poProfessional .poForm select{font-weight:500;}
+.poProfessional .poEditorActions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:18px;}
+.poProfessional .poEditorActions .poSave{margin:0;}
+@media(max-width:1100px){.poProfessional .poMetrics{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:600px){.poProfessional .poToolbar,.poProfessional .poActions{width:100%;}.poProfessional .poActions>.poButton,.poProfessional .poActions>.poSave{flex:1 1 auto;}.poProfessional .poSheetTabs button{flex:1 1 100%;justify-content:flex-start;}.poProfessional .poSectionHead,.poProfessional .poSummaryWrap{padding:14px;}.poProfessional .poMetrics{padding:14px 14px 0;gap:8px;}.poProfessional .poMetric{padding:12px;}.poProfessional .poMetric strong{font-size:25px;}.poProfessional .poStatusDescription{flex-direction:column;gap:5px;}.poProfessional .poTableTools{padding:10px;}.poProfessional .poTableScroll{max-height:60vh;}.poProfessional .poEditor{padding:14px;}.poProfessional .poForm{grid-template-columns:minmax(0,1fr);}}

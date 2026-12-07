@@ -10,6 +10,7 @@ const files=['app/purchase-order-register.tsx','app/purchase-order-register.css'
 const v1Hashes = {"app/purchase-order-register.tsx": "4d57c94d28ce978c5542db93ac13e658cda6f98c2c6f47b5a01989d887213a20", "app/purchase-order-register.css": "e458465dd978478e6fe5cda533fde9d4e712072841f5f07a3067f229e7674fb7", "app/api/purchase-order-register/route.ts": "813349e2dfff646162855789a2fa7ac7415b68e9af131035f6dab98a1c1cdfd4", "drizzle/0078_purchase_order_register.sql": "a5f2eeb1ea0f2a5ae0ad5f351cb1677ed98f5e94b7a2734cd99e73bdd3d0bc90"};
 const v2Hashes = {"drizzle/0079_purchase_order_register_v2.sql": "95ce6f7a469e2c6c83a8cbb6b49431765037d9efc5ee721170332ade0c25d611", "drizzle/0078_purchase_order_register.sql": "a5f2eeb1ea0f2a5ae0ad5f351cb1677ed98f5e94b7a2734cd99e73bdd3d0bc90", "app/purchase-order-register.tsx": "afe47aa9179361903f8f8e9873760e3f7302b2c2e280495efe8b6c3ffa8d1bba", "app/purchase-order-register.css": "a669840ec280ca26298d8e13da56fa3f63ffb20e78618b54e94fd4e06c195ea7", "app/api/purchase-order-register/route.ts": "75d3ac9a970116811d02293bc2c2c672536a7ea600995f1b7ff2ded86f1e350f"};
 const v3Hashes = {"app/api/purchase-order-register/route.ts":"9da474441df44f944497db41b12a190ae3855ca0a7f22a0c96202e0b2fb1ae20","app/purchase-order-register.tsx":"8fe48e45234044a9d54d25f93f114e731018b9b5590442d757e4455bc263cd0a"};
+const v7UiHashes = {"app/purchase-order-register.tsx": "1349fdaaba5326ade915e5767dc9003eed84fd971c18423c101fc63e98591c0e", "app/purchase-order-register.css": "a669840ec280ca26298d8e13da56fa3f63ffb20e78618b54e94fd4e06c195ea7"};
 const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 let text=readFileSync(page,'utf8');
 const already=text.includes('import PurchaseOrderRegister from "./purchase-order-register";');
@@ -102,7 +103,7 @@ if(!workerText.includes(syncMarker)){
 ${workerAnchor}`);
 }
 // Validate every source and destination before changing the repository.
-for(const file of files){const source=resolve(here,'PATCH_FILES',file),dest=resolve(root,file);if(!existsSync(source))throw Error(`Missing patch file: ${file}`);if(existsSync(dest)&&!readFileSync(dest).equals(readFileSync(source))&&hash(dest)!==v1Hashes[file]&&hash(dest)!==v2Hashes[file]&&hash(dest)!==v3Hashes[file])throw Error(`Existing ${file} differs. No changes written.`);}
+for(const file of files){const source=resolve(here,'PATCH_FILES',file),dest=resolve(root,file);if(!existsSync(source))throw Error(`Missing patch file: ${file}`);if(existsSync(dest)&&!readFileSync(dest).equals(readFileSync(source))&&hash(dest)!==v1Hashes[file]&&hash(dest)!==v2Hashes[file]&&hash(dest)!==v3Hashes[file]&&hash(dest)!==v7UiHashes[file])throw Error(`Existing ${file} differs. No changes written.`);}
 if(!already){const backup=page+'.before-po-register';if(!existsSync(backup))copyFileSync(page,backup);}
 for(const file of files){const dest=resolve(root,file);mkdirSync(dirname(dest),{recursive:true});if(!existsSync(dest)||!readFileSync(dest).equals(readFileSync(resolve(here,'PATCH_FILES',file))))copyFileSync(resolve(here,'PATCH_FILES',file),dest);}
 if(readFileSync(page,'utf8')!==text)writeFileSync(page,text,'utf8');

@@ -1,0 +1,16 @@
+POWERBUILD PURCHASE ORDER REGISTER V8 — PRESENTATION UPDATE
+
+Upload the following three files to the existing maliksgroupza repository, using their exact paths:
+  APPLY-PURCHASE-ORDER-REGISTER.mjs
+  PATCH_FILES/app/purchase-order-register.tsx
+  PATCH_FILES/app/purchase-order-register.css
+
+Replace the matching files in ONE commit: V8 Purchase Order Register Professional.
+Do not upload into the main app folder. Do not replace any other files or change Apps Script.
+The installer accepts the exact V7.1 UI hashes and still rejects unrelated modifications.
+
+The existing register now includes top navigation, clickable dashboard metrics, clearer status labels, a compact table with Show all columns, empty states, and grouped editing fields.
+The 10-second Hub refresh, V7 API, archive migration, branch permissions, data sync, spreadsheet, and CSV export are unchanged.
+The refresh indicator reflects retrieval from the Hub, not the last Google Sheets sync.
+
+Verification: TSX transpilation, installer syntax, isolated predecessor/repeat/modified-file guard tests, and unchanged request/refresh/save/export logic passed locally. Full repository build, browser rendering and live deployment must be checked in GitHub Actions and the Hub.
