@@ -1,0 +1,78 @@
+import { env } from "cloudflare:workers";
+import { allowedWorkspaces, canWrite, getHubMember, type HubMember } from "../access";
+
+const fields = ["branch", "po_number", "supplier", "description", "sent_date", "response_date", "response_notes", "expected_date", "receipt_status", "received_date", "receipt_reference", "followup_date", "notes"] as const;
+type Order = Record<(typeof fields)[number], string> & {id: string; revision: number; cancelled: number};
+type Branch = {name: string; type: string};
+const managers = ["Regional Manager", "Store Manager", "Department Manager"];
+const full = (m: HubMember) => ["Owner / Admin", "Developer / Technical Admin", "Buyer"].includes(m.role) || m.access_scope === "Full company";
+const access = (m: HubMember | null): m is HubMember => !!m && (full(m) || managers.includes(m.role));
+const error = (message: string, status: number) => Response.json({error: message}, {status});
+const same = (a: string,b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const visible = (m: HubMember, branch: string) => full(m) || (allowedWorkspaces(m) || []).some(x => same(x,branch));
+const date = (s: string) => !s || (/^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0,10) === s);
+async function branches(m: HubMember) {
+  const {results} = await env.DB.prepare("SELECT name,type FROM workspaces WHERE active=1 ORDER BY name").all<Branch>();
+  return results.filter(b => !/(head\s*office|wholesale|distribution\s*cent(?:re|er)|\bdc\b|developments?|buyer workspace)/i.test(`${b.name} ${b.type}`) && visible(m,b.name));
+}
+export async function GET(req: Request) {
+  const member = await getHubMember({allowBuyerAccess:true});
+  if (!access(member)) return error("Purchase Order Register access required.",403);
+  const id = new URL(req.url).searchParams.get("history");
+  if (id) {
+    const row = await env.DB.prepare("SELECT branch FROM purchase_order_register WHERE id=?").bind(id).first<{branch:string}>();
+    if (!row || !visible(member,row.branch)) return error("Order not found.",404);
+    const {results} = await env.DB.prepare("SELECT revision,actor,changed_at,snapshot FROM purchase_order_register_audit WHERE order_id=? ORDER BY revision DESC").bind(id).all();
+    return Response.json({history:results});
+  }
+  const allowed = allowedWorkspaces(member) || [];
+  const query = full(member) ? env.DB.prepare("SELECT * FROM purchase_order_register ORDER BY updated_at DESC") : env.DB.prepare("SELECT * FROM purchase_order_register WHERE lower(branch) IN (SELECT lower(trim(value)) FROM json_each(?)) ORDER BY updated_at DESC").bind(JSON.stringify(allowed));
+  const [rows, stores] = await Promise.all([query.all<Order>(),branches(member)]);
+  return Response.json({orders:rows.results,branches:stores.map(b=>b.name),canWrite:canWrite(member)}, {headers:{"Cache-Control":"no-store"}});
+}
+export async function POST(req: Request) {
+  const member = await getHubMember({allowBuyerAccess:true});
+  if (!access(member) || !canWrite(member)) return error("Write access required.",403);
+  const origin = req.headers.get("origin");
+  if (origin && origin !== new URL(req.url).origin) return error("Invalid request origin.",403);
+  if (!req.headers.get("content-type")?.includes("application/json")) return error("JSON required.",415);
+  let input: Record<string,unknown>;
+  try { input = await req.json(); if (!input || typeof input !== "object" || Array.isArray(input)) return error("Invalid request.",400); } catch { return error("Invalid JSON.",400); }
+  const id = typeof input.id === "string" ? input.id : "";
+  const old = id ? await env.DB.prepare("SELECT * FROM purchase_order_register WHERE id=?").bind(id).first<Order>() : null;
+  if (id && (!old || !visible(member,old.branch))) return error("Order not found.",404);
+  if (old && (!Number.isInteger(input.revision) || input.revision !== old.revision)) return error("Another user updated this order. Refresh and try again.",409);
+  const data = {} as Record<(typeof fields)[number],string>;
+  for (const f of fields) {
+    if (typeof input[f] !== "string") return error(`Invalid ${f}.`,400);
+    data[f] = (input[f] as string).trim();
+    if (data[f].length > (["description","response_notes","notes"].includes(f)?4000:250)) return error(`${f} is too long.`,400);
+  }
+  if (old) {
+    if (!same(data.branch,old.branch)) return error("Branch cannot be changed after creation.",400);
+    data.branch = old.branch;
+  } else {
+    const branch = (await branches(member)).find(b=>same(b.name,data.branch));
+    if (!branch) return error("Select an authorised branch.",400);
+    data.branch = branch.name;
+  }
+  if (!data.po_number || !data.description) return error("PO number and order details are required.",400);
+  for (const f of ["sent_date","response_date","expected_date","received_date","followup_date"] as const) if (!date(data[f])) return error(`Invalid ${f}.`,400);
+  if (!["Not received","Partial","Complete"].includes(data.receipt_status)) return error("Invalid receipt status.",400);
+  if (data.response_date && (!data.sent_date || data.response_date < data.sent_date)) return error("Response date must be on or after sent date.",400);
+  if (data.receipt_status !== "Not received" && (!data.sent_date || !data.received_date || data.received_date < data.sent_date)) return error("Enter a valid sent and receipt date for received orders.",400);
+  if (data.receipt_status === "Not received" && data.received_date) return error("Remove receipt date or select Partial/Complete.",400);
+  const cancelled = input.cancelled === 1 ? 1 : 0;
+  if (cancelled && data.receipt_status !== "Not received") return error("An order with receipts cannot be cancelled.",400);
+  const values = fields.map(f=>data[f]);
+  const now = new Date().toISOString();
+  try {
+    if (old) {
+      const result = await env.DB.prepare(`UPDATE purchase_order_register SET ${fields.map(f=>`${f}=?`).join(",")},cancelled=?,updated_by=?,updated_at=?,revision=revision+1 WHERE id=? AND revision=?`).bind(...values,cancelled,member.email,now,id,old.revision).run();
+      if (!result.meta.changes) return error("Order changed. Refresh and try again.",409);
+    } else {
+      await env.DB.prepare(`INSERT INTO purchase_order_register(id,${fields.join(",")},cancelled,created_by,updated_by,created_at,updated_at) VALUES (${Array(fields.length+6).fill("?").join(",")})`).bind(crypto.randomUUID(),...values,cancelled,member.email,member.email,now,now).run();
+    }
+  } catch (e) { if (/unique constraint/i.test(String(e))) return error("This PO number already exists for this branch.",409); console.error("PO register write failed",e); return error("Could not save order.",500); }
+  return Response.json({ok:true});
+}
