@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { allowedWorkspaces, canWrite, getHubMember, type HubMember } from "../access";
 
 const fields = ["branch", "po_number", "supplier", "description", "sent_date", "response_date", "response_notes", "expected_date", "receipt_status", "received_date", "receipt_reference", "followup_date", "notes", "sent_by", "ho_email", "workflow_status", "outstanding_items", "outstanding_status"] as const;
-type Order = Record<(typeof fields)[number], string> & {id: string; revision: number; cancelled: number};
+type Order = Record<(typeof fields)[number], string> & {id: string; revision: number; cancelled: number; archived_at: string};
 type Branch = {name: string; type: string};
 const managers = ["Regional Manager", "Store Manager", "Department Manager"];
 const full = (m: HubMember) => ["Owner / Admin", "Developer / Technical Admin", "Buyer"].includes(m.role) || m.access_scope === "Full company";
@@ -13,7 +13,7 @@ const visible = (m: HubMember, branch: string) => full(m) || (allowedWorkspaces(
 const date = (s: string) => !s || (/^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0,10) === s);
 async function branches(m: HubMember) {
   const {results} = await env.DB.prepare("SELECT name,type FROM workspaces WHERE active=1 ORDER BY name").all<Branch>();
-  return results.filter(b => !/(head\s*office|wholesale|distribution\s*cent(?:re|er)|\bdc\b|developments?|buyer workspace)/i.test(`${b.name} ${b.type}`) && visible(m,b.name));
+  return results.filter(b => !/(head\s*office|wholesale|distribution\s*cent(?:re|er)|\bdc\b|developments?|buyer workspace)/i.test(`${b.name} ${b.type}`) && !/^power\s*build\s+kya\s+sands$/i.test(b.name.trim()) && visible(m,b.name));
 }
 // Only the dedicated machine endpoint uses this scoped identity. Browser requests still use Hub membership.
 async function memberFor(req: Request): Promise<HubMember|null> {
@@ -40,10 +40,12 @@ export async function GET(req: Request) {
     const {results} = await env.DB.prepare("SELECT revision,actor,changed_at,snapshot FROM purchase_order_register_audit WHERE order_id=? ORDER BY revision DESC").bind(id).all();
     return Response.json({history:results});
   }
+  const machine = new URL(req.url).pathname === "/api/purchase-order-register/sync";
   const allowed = allowedWorkspaces(member) || [];
   const query = full(member) ? env.DB.prepare("SELECT * FROM purchase_order_register ORDER BY updated_at DESC") : env.DB.prepare("SELECT * FROM purchase_order_register WHERE lower(branch) IN (SELECT lower(trim(value)) FROM json_each(?)) ORDER BY updated_at DESC").bind(JSON.stringify(allowed));
   const [rows, stores] = await Promise.all([query.all<Order>(),branches(member)]);
-  return Response.json({orders:rows.results,branches:stores.map(b=>b.name),canWrite:canWrite(member),memberName:member.name}, {headers:{"Cache-Control":"no-store"}});
+  const orders = rows.results.filter(o=>!o.archived_at);
+  return Response.json({orders,branches:stores.map(b=>b.name),canWrite:canWrite(member),memberName:member.name,...(machine?{archive_supported:true,archived_orders:rows.results.filter(o=>!!o.archived_at)}:{})}, {headers:{"Cache-Control":"no-store"}});
 }
 export async function POST(req: Request) {
   const member = await memberFor(req);
@@ -57,6 +59,22 @@ export async function POST(req: Request) {
   const old = id ? await env.DB.prepare("SELECT * FROM purchase_order_register WHERE id=?").bind(id).first<Order>() : null;
   if (id && (!old || !visible(member,old.branch))) return error("Order not found.",404);
   if (old && (!Number.isInteger(input.revision) || input.revision !== old.revision)) return error("Another user updated this order. Refresh and try again.",409);
+  const machine = new URL(req.url).pathname === "/api/purchase-order-register/sync";
+  // Only the authenticated spreadsheet service can archive or restore an order.
+  // An exact key and revision are required; branch scope still applies.
+  if (input.action === "archive") {
+    if (!machine) return error("Archive requires the spreadsheet sync service.",403);
+    if (!old || typeof input.branch !== "string" || typeof input.po_number !== "string" || !same(input.branch,old.branch) || !same(input.po_number,old.po_number)) return error("Archive identity does not match.",409);
+    if (!(await branches(member)).some(b=>same(b.name,old.branch))) return error("Archive branch is not active and authorised.",403);
+    if (old.archived_at) return Response.json({ok:true,archived:true});
+    const now = new Date().toISOString();
+    const result = await env.DB.prepare("UPDATE purchase_order_register SET archived_at=?,updated_by=?,updated_at=?,revision=revision+1 WHERE id=? AND revision=? AND archived_at=''").bind(now,member.email,now,old.id,old.revision).run();
+    if (!result.meta.changes) return error("Order changed before archive. Retry after review.",409);
+    return Response.json({ok:true,archived:true});
+  }
+  if (input.restore_archived === true && (!machine || !old || !old.archived_at)) return error("Restore requires an archived order and authorised sync service.",403);
+  if (old?.archived_at && input.restore_archived !== true) return error("Order is archived. Restore it through Google Sheets.",409);
+  if (old?.archived_at && (typeof input.po_number !== "string" || !same(input.po_number,old.po_number) || !(await branches(member)).some(b=>same(b.name,old.branch)))) return error("Restore identity or active branch does not match.",409);
   const data = {} as Record<(typeof fields)[number],string>;
   for (const f of fields) {
     if (typeof input[f] !== "string") return error(`Invalid ${f}.`,400);
@@ -93,7 +111,7 @@ export async function POST(req: Request) {
   const now = new Date().toISOString();
   try {
     if (old) {
-      const result = await env.DB.prepare(`UPDATE purchase_order_register SET ${fields.map(f=>`${f}=?`).join(",")},cancelled=?,updated_by=?,updated_at=?,revision=revision+1 WHERE id=? AND revision=?`).bind(...values,cancelled,member.email,now,id,old.revision).run();
+      const result = await env.DB.prepare(`UPDATE purchase_order_register SET ${fields.map(f=>`${f}=?`).join(",")},cancelled=?,archived_at=?,updated_by=?,updated_at=?,revision=revision+1 WHERE id=? AND revision=?`).bind(...values,cancelled,"",member.email,now,id,old.revision).run();
       if (!result.meta.changes) return error("Order changed. Refresh and try again.",409);
     } else {
       await env.DB.prepare(`INSERT INTO purchase_order_register(id,${fields.join(",")},cancelled,created_by,updated_by,created_at,updated_at) VALUES (${Array(fields.length+6).fill("?").join(",")})`).bind(crypto.randomUUID(),...values,cancelled,member.email,member.email,now,now).run();
