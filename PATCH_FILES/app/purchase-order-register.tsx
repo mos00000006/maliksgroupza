@@ -32,6 +32,50 @@ export default function PurchaseOrderRegister() {
  const load=useCallback(async()=>{setLoading(true);try{setData(await request(endpoint));}catch(e){setMessage(String(e));}finally{setLoading(false);}},[]);
  useEffect(()=>{void load();},[load]);
  const editorOpen=!!draft;
+ 
+// Automatically refresh the register without interrupting edits.
+useEffect(() => {
+  if (editorOpen || busy || loading) return;
+
+  let active = true;
+  let pending = false;
+  const controller = new AbortController();
+
+  const refresh = async () => {
+    if (!active || pending || document.hidden) return;
+
+    pending = true;
+
+    try {
+      const latest = await request(endpoint, {
+        signal: controller.signal
+      });
+
+      if (active) setData(latest);
+    } catch {
+      if (active) {
+        setMessage(current => current ||
+          "Automatic refresh failed. Retrying shortly.");
+      }
+    } finally {
+      pending = false;
+    }
+  };
+
+  const timer = window.setInterval(refresh, 30000);
+
+  window.addEventListener("focus", refresh);
+  document.addEventListener("visibilitychange", refresh);
+
+  return () => {
+    active = false;
+    controller.abort();
+    window.clearInterval(timer);
+    window.removeEventListener("focus", refresh);
+    document.removeEventListener("visibilitychange", refresh);
+  };
+}, [editorOpen, busy, loading]);
+
  useEffect(()=>{if(editorOpen)editorRef.current?.scrollIntoView({block:"start",behavior:"smooth"});},[editorOpen]);
  const base=useMemo(()=>data.orders.filter(o=>(!branch||o.branch===branch)&&(!query||[o.po_number,o.description,o.ho_email,o.sent_by,o.response_notes,o.outstanding_items,o.branch].some(s=>s.toLowerCase().includes(query.toLowerCase())))),[data.orders,query,branch]);
  const rows=base.filter(o=>!filter||o.workflow_status===filter);
