@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { allowedWorkspaces, canWrite, getHubMember, type HubMember } from "../access";
 
-const fields = ["branch", "po_number", "supplier", "description", "sent_date", "response_date", "response_notes", "expected_date", "receipt_status", "received_date", "receipt_reference", "followup_date", "notes"] as const;
+const fields = ["branch", "po_number", "supplier", "description", "sent_date", "response_date", "response_notes", "expected_date", "receipt_status", "received_date", "receipt_reference", "followup_date", "notes", "sent_by", "ho_email", "workflow_status", "outstanding_items"] as const;
 type Order = Record<(typeof fields)[number], string> & {id: string; revision: number; cancelled: number};
 type Branch = {name: string; type: string};
 const managers = ["Regional Manager", "Store Manager", "Department Manager"];
@@ -28,7 +28,7 @@ export async function GET(req: Request) {
   const allowed = allowedWorkspaces(member) || [];
   const query = full(member) ? env.DB.prepare("SELECT * FROM purchase_order_register ORDER BY updated_at DESC") : env.DB.prepare("SELECT * FROM purchase_order_register WHERE lower(branch) IN (SELECT lower(trim(value)) FROM json_each(?)) ORDER BY updated_at DESC").bind(JSON.stringify(allowed));
   const [rows, stores] = await Promise.all([query.all<Order>(),branches(member)]);
-  return Response.json({orders:rows.results,branches:stores.map(b=>b.name),canWrite:canWrite(member)}, {headers:{"Cache-Control":"no-store"}});
+  return Response.json({orders:rows.results,branches:stores.map(b=>b.name),canWrite:canWrite(member),memberName:member.name}, {headers:{"Cache-Control":"no-store"}});
 }
 export async function POST(req: Request) {
   const member = await getHubMember({allowBuyerAccess:true});
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
   for (const f of fields) {
     if (typeof input[f] !== "string") return error(`Invalid ${f}.`,400);
     data[f] = (input[f] as string).trim();
-    if (data[f].length > (["description","response_notes","notes"].includes(f)?4000:250)) return error(`${f} is too long.`,400);
+    if (data[f].length > (["description","response_notes","notes","outstanding_items"].includes(f)?4000:250)) return error(`${f} is too long.`,400);
   }
   if (old) {
     if (!same(data.branch,old.branch)) return error("Branch cannot be changed after creation.",400);
@@ -56,13 +56,18 @@ export async function POST(req: Request) {
     if (!branch) return error("Select an authorised branch.",400);
     data.branch = branch.name;
   }
-  if (!data.po_number || !data.description) return error("PO number and order details are required.",400);
+  if (!data.po_number) return error("PO / Request No. is required.",400);
+  const statuses = ["Awaiting HO response","Response received","Awaiting stock","Backordered","Part received","Received in full","Rejected","Cancelled"];
+  if (!statuses.includes(data.workflow_status)) return error("Select a valid order status.",400);
+  if (data.ho_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.ho_email)) return error("Enter a valid HO email address.",400);
+  data.receipt_status = data.workflow_status === "Received in full" ? "Complete" : data.workflow_status === "Part received" ? "Partial" : "Not received";
+  if (["Received in full","Rejected","Cancelled"].includes(data.workflow_status) && data.outstanding_items) return error("Clear outstanding items before closing the order.",400);
   for (const f of ["sent_date","response_date","expected_date","received_date","followup_date"] as const) if (!date(data[f])) return error(`Invalid ${f}.`,400);
   if (!["Not received","Partial","Complete"].includes(data.receipt_status)) return error("Invalid receipt status.",400);
   if (data.response_date && (!data.sent_date || data.response_date < data.sent_date)) return error("Response date must be on or after sent date.",400);
   if (data.receipt_status !== "Not received" && (!data.sent_date || !data.received_date || data.received_date < data.sent_date)) return error("Enter a valid sent and receipt date for received orders.",400);
-  if (data.receipt_status === "Not received" && data.received_date) return error("Remove receipt date or select Partial/Complete.",400);
-  const cancelled = input.cancelled === 1 ? 1 : 0;
+  if (data.receipt_status === "Not received" && data.received_date) return error("Remove received date or choose Part received / Received in full.",400);
+  const cancelled = data.workflow_status === "Cancelled" ? 1 : 0;
   if (cancelled && data.receipt_status !== "Not received") return error("An order with receipts cannot be cancelled.",400);
   const values = fields.map(f=>data[f]);
   const now = new Date().toISOString();

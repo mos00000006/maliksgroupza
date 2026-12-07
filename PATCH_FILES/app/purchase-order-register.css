@@ -26,3 +26,18 @@
 .poRegister summary{cursor:pointer;font-weight:700;}
 .poRegister dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;}
 .poRegister dt{font-weight:700;text-transform:capitalize;}.poRegister dd{margin:3px 0;white-space:pre-wrap;overflow-wrap:anywhere;}
+/* Spreadsheet-style three-tab workspace, scoped to the PO register. */
+.poRegister .poToolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px;}
+.poRegister .poToolbar small{font-weight:800;letter-spacing:.08em;color:#637584;}.poRegister .poToolbar h2{margin:4px 0;font-size:24px;}
+.poRegister .poActions{display:flex;gap:8px;flex-wrap:wrap;}.poRegister .poNew{margin:0;}
+.poRegister .poSheetFilters{margin:12px 0;grid-template-columns:repeat(auto-fit,minmax(180px,260px));}
+.poRegister .poSheet{background:white;border:1px solid #c8d2db;overflow:hidden;margin:16px 0;border-radius:4px;}
+.poRegister .poSheetTitle{background:#0a2a3f;color:#fff;font-size:20px;font-weight:800;padding:22px 14px 12px;margin:0;line-height:1.25;}
+.poRegister .poSheetSubtitle{background:#f5ebc9;padding:10px 14px;color:#0a2a3f;font-size:14px;}
+.poRegister .poSummaryWrap{max-width:570px;padding:22px 0 34px;}
+.poRegister .poSummary{min-width:0;font-size:15px;table-layout:auto;}.poRegister .poSummary td,.poRegister .poSummary th{border:1px solid #d2d9dd;padding:7px 12px;max-width:none;}.poRegister .poSummary th:last-child,.poRegister .poSummary td:last-child{text-align:right;width:28%;}.poRegister .poSummary tfoot{background:#0a2a3f;color:white;font-weight:800;}.poRegister .poSummary tfoot tr:first-child td{border-top:20px solid #fff;}.poRegister .poSummary tfoot td{padding:12px;}
+.poRegister .poPart{background:#fff1c2!important;}.poRegister .poFull{background:#d9f7e7!important;}
+.poRegister .poGrid{min-width:2250px;font-size:14px;table-layout:auto;}.poRegister .poGrid th,.poRegister .poGrid td{padding:7px 10px;border:1px solid #d1d7da;vertical-align:middle;min-width:125px;max-width:300px;}.poRegister .poGrid th{padding:10px;white-space:nowrap;}.poRegister .poGrid tbody tr:nth-child(odd){background:#c1e5f2;}.poRegister .poGrid td:nth-child(5){min-width:220px;}.poRegister .poGrid .poButton{padding:5px 7px;white-space:nowrap;}
+.poRegister .poOutstanding{min-width:900px;}.poRegister .poOutstanding tbody tr{background:#fff!important;}.poRegister .poOutstanding td:nth-child(5){min-width:330px;}.poRegister .poCount{display:flex;gap:75px;padding:6px 12px;}
+.poRegister .poLink{font:inherit;color:inherit;text-align:left;background:none;border:0;padding:0;cursor:pointer;}.poRegister .poLink:hover{text-decoration:underline;}.poRegister .poLink:focus-visible{outline:2px solid #d4a017;}
+.poRegister .poSheetTabs{display:flex;flex-wrap:wrap;gap:0;background:#f4f6f8;border-top:1px solid #d1d7da;padding-left:12px;}.poRegister .poSheetTabs button{background:transparent;color:#20394c;border:0;border-bottom:3px solid transparent;font:inherit;font-weight:700;padding:13px 17px;cursor:pointer;}.poRegister .poSheetTabs button.active{background:#e3e9f0;border-bottom-color:#0a2a3f;color:#0a2a3f;}.poRegister .poSheetTabs button:focus-visible{outline:2px solid #d4a017;outline-offset:-2px;}
