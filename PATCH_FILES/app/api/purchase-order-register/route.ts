@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { allowedWorkspaces, canWrite, getHubMember, type HubMember } from "../access";
 
-const fields = ["branch", "po_number", "supplier", "description", "sent_date", "response_date", "response_notes", "expected_date", "receipt_status", "received_date", "receipt_reference", "followup_date", "notes", "sent_by", "ho_email", "workflow_status", "outstanding_items"] as const;
+const fields = ["branch", "po_number", "supplier", "description", "sent_date", "response_date", "response_notes", "expected_date", "receipt_status", "received_date", "receipt_reference", "followup_date", "notes", "sent_by", "ho_email", "workflow_status", "outstanding_items", "outstanding_status"] as const;
 type Order = Record<(typeof fields)[number], string> & {id: string; revision: number; cancelled: number};
 type Branch = {name: string; type: string};
 const managers = ["Regional Manager", "Store Manager", "Department Manager"];
@@ -15,10 +15,25 @@ async function branches(m: HubMember) {
   const {results} = await env.DB.prepare("SELECT name,type FROM workspaces WHERE active=1 ORDER BY name").all<Branch>();
   return results.filter(b => !/(head\s*office|wholesale|distribution\s*cent(?:re|er)|\bdc\b|developments?|buyer workspace)/i.test(`${b.name} ${b.type}`) && visible(m,b.name));
 }
+// Only the dedicated machine endpoint uses this scoped identity. Browser requests still use Hub membership.
+async function memberFor(req: Request): Promise<HubMember|null> {
+  if (new URL(req.url).pathname !== "/api/purchase-order-register/sync") return getHubMember({allowBuyerAccess:true});
+  const config = env as unknown as {PO_SHEETS_SYNC_TOKEN?:string;PO_SHEETS_BRANCHES?:string};
+  const secret = config.PO_SHEETS_SYNC_TOKEN || "";
+  const supplied = req.headers.get("authorization") || "";
+  if (secret.length < 32 || supplied.length !== secret.length+7) return null;
+  let diff=0; const expected="Bearer "+secret;
+  for(let i=0;i<expected.length;i++) diff |= expected.charCodeAt(i)^supplied.charCodeAt(i);
+  if(diff!==0) return null;
+  const scope=(config.PO_SHEETS_BRANCHES||"").split(",").map(x=>x.trim()).filter(Boolean);
+  if(!scope.length) return null;
+  return {name:"Google Sheets sync",email:"po-sheets-sync@service.invalid",role:"Store Manager",department:"",access_scope:"Selected workspaces",workspace_access:JSON.stringify(scope)};
+}
 export async function GET(req: Request) {
-  const member = await getHubMember({allowBuyerAccess:true});
+  const member = await memberFor(req);
   if (!access(member)) return error("Purchase Order Register access required.",403);
   const id = new URL(req.url).searchParams.get("history");
+  if (id && new URL(req.url).pathname.endsWith("/sync")) return error("History is not available to the sync service.",403);
   if (id) {
     const row = await env.DB.prepare("SELECT branch FROM purchase_order_register WHERE id=?").bind(id).first<{branch:string}>();
     if (!row || !visible(member,row.branch)) return error("Order not found.",404);
@@ -31,7 +46,7 @@ export async function GET(req: Request) {
   return Response.json({orders:rows.results,branches:stores.map(b=>b.name),canWrite:canWrite(member),memberName:member.name}, {headers:{"Cache-Control":"no-store"}});
 }
 export async function POST(req: Request) {
-  const member = await getHubMember({allowBuyerAccess:true});
+  const member = await memberFor(req);
   if (!access(member) || !canWrite(member)) return error("Write access required.",403);
   const origin = req.headers.get("origin");
   if (origin && origin !== new URL(req.url).origin) return error("Invalid request origin.",403);
@@ -60,7 +75,12 @@ export async function POST(req: Request) {
   const statuses = ["Awaiting HO response","Response received","Awaiting stock","Backordered","Part received","Received in full","Rejected","Cancelled"];
   if (!statuses.includes(data.workflow_status)) return error("Select a valid order status.",400);
   if (data.ho_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.ho_email)) return error("Enter a valid HO email address.",400);
-  data.receipt_status = data.workflow_status === "Received in full" ? "Complete" : data.workflow_status === "Part received" ? "Partial" : "Not received";
+  const requiredReceipt = data.workflow_status === "Received in full" ? "Complete" : data.workflow_status === "Part received" ? "Partial" : "Not received";
+  if (data.receipt_status !== requiredReceipt) return error("Receipt status and order status do not agree.",400);
+  if (!["No outstanding items","Outstanding","Backordered","Resolved"].includes(data.outstanding_status)) return error("Select a valid outstanding status.",400);
+  const hasItems = !!data.outstanding_items.trim();
+  if (["Part received","Backordered"].includes(data.workflow_status) && !hasItems) return error("List the outstanding items for a partial receipt or backorder.",400);
+  if (hasItems !== ["Outstanding","Backordered"].includes(data.outstanding_status)) return error("Outstanding status must match the listed outstanding items. Clear received items before resolving.",400);
   if (["Received in full","Rejected","Cancelled"].includes(data.workflow_status) && data.outstanding_items) return error("Clear outstanding items before closing the order.",400);
   for (const f of ["sent_date","response_date","expected_date","received_date","followup_date"] as const) if (!date(data[f])) return error(`Invalid ${f}.`,400);
   if (!["Not received","Partial","Complete"].includes(data.receipt_status)) return error("Invalid receipt status.",400);
