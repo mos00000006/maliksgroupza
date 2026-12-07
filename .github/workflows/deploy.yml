@@ -1,3 +1,4 @@
+
 name: Deploy Maliks Group Hub
 
 on:
@@ -43,7 +44,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
-           - name: Install Purchase Order Register
+      - name: Install Purchase Order Register
         run: node APPLY-PURCHASE-ORDER-REGISTER.mjs
 
       - name: Validate and build
