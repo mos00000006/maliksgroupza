@@ -28,24 +28,33 @@ if(!already){
 } else if(!text.includes('isPurchaseOrderRegisterView')||!text.includes('<PurchaseOrderRegister />')) throw Error('Partial prior installation detected; inspect page.tsx before proceeding.');
 // PO recovery V5: use the same permissions as the register API and guarantee one sidebar entry.
 // No permission expansion: restricted HR, checkout and branch-stock-only identities remain isolated.
-if(!text.includes('const poSidebarNavigation =')) {
+// Repair old V5 installations without changing the rendered sidebar map contract.
+if(text.includes('const poSidebarNavigation =')) {
+ replace('    sidebarNavigation = hrOnlyAccess','    baseSidebarNavigation = hrOnlyAccess');
+ replace('const poSidebarNavigation =','const sidebarNavigation =');
+ replace('const list = sidebarNavigation.filter','const list = baseSidebarNavigation.filter');
+ replace('{poSidebarNavigation.map((n) => {','{sidebarNavigation.map((n) => {');
+}
+if(!text.includes('const sidebarNavigation =')) {
+ replace('    sidebarNavigation = hrOnlyAccess','    baseSidebarNavigation = hrOnlyAccess');
  replace('        : availableNav;',`        : availableNav;
-  const poSidebarNavigation = (() => {
+  const sidebarNavigation = (() => {
     const role = currentUser.role || "";
     const allowed = !["Human Resource (HR)", "Sales / Tills", "Branch Stock Orders"].includes(role) &&
       (["Owner / Admin", "Developer / Technical Admin", "Buyer", "Regional Manager", "Store Manager", "Department Manager"].includes(role) || currentUser.access_scope === "Full company");
-    const list = sidebarNavigation.filter(n => n !== "Purchase Order Register");
+    const list = baseSidebarNavigation.filter(n => n !== "Purchase Order Register");
     if (!allowed) return list;
     const index = list.indexOf("Stock Orders");
     list.splice(index < 0 ? list.length : index + 1, 0, "Purchase Order Register");
     return list;
   })();`);
- replace('{sidebarNavigation.map((n) => {','{poSidebarNavigation.map((n) => {');
  replace('              key={n}\n              className={active === n ? "active" : ""}', '              key={n}\n              data-po-register-nav={n === "Purchase Order Register" ? "v5" : undefined}\n              className={active === n ? "active" : ""}');
  // If the stateful navigation is unavailable for any reason, use the protected standalone page.
  replace('                setActive(n);\n                setSearch("");','                if (n === "Purchase Order Register" && !availableNav.includes(n)) {\n                  window.location.assign("/purchase-order-register");\n                  return;\n                }\n                setActive(n);\n                setSearch("");');
 }
-if(!text.includes('data-po-register-nav')||!text.includes('<PurchaseOrderRegister />')||!text.includes('poSidebarNavigation.map'))throw Error('PO navigation repair incomplete. No changes written.');
+if(!text.includes('data-po-register-nav')||!text.includes('<PurchaseOrderRegister />')||!text.includes('sidebarNavigation.map'))throw Error('PO navigation repair incomplete. No changes written.');
+const paiaMarker = text.indexOf('PAIA_MANUAL_SIDEBAR_BUTTON_V4');
+if(paiaMarker<0 || paiaMarker>=text.indexOf('sidebarNavigation.map'))throw Error('PAIA sidebar ordering differs. No changes written.');
 // PWA recovery: replace the old code-cache generation and prefer the network for executable UI assets.
 const swPath=resolve(root,'public/sw.js');
 let sw=readFileSync(swPath,'utf8');
@@ -99,5 +108,5 @@ for(const file of files){const dest=resolve(root,file);mkdirSync(dirname(dest),{
 if(readFileSync(page,'utf8')!==text)writeFileSync(page,text,'utf8');
 if(readFileSync(swPath,'utf8')!==sw)writeFileSync(swPath,sw,'utf8');
 if(readFileSync(worker,'utf8')!==workerText)writeFileSync(worker,workerText,'utf8');
-console.log('Purchase Order Register V5 verified below Stock Orders; V4 live refresh and V3 sync preserved.');
+console.log('Purchase Order Register V5.1 verified below Stock Orders; V4 live refresh and V3 sync preserved.');
 console.log('Next: npm run check; npm run db:migrate:production; deploy via existing GitHub workflow.');

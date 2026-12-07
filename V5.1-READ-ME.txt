@@ -1,0 +1,2 @@
+V5.1 – PAIA compatibility hotfix (requires V5 already uploaded).
+Replace only APPLY-PURCHASE-ORDER-REGISTER.mjs at the repository root and scripts/verify-po-register-build.mjs in scripts/. Commit both together. Existing PAIA test remains unchanged; the sidebar renderer uses its original name. Do not replace package.json, database files, or Apps Script.

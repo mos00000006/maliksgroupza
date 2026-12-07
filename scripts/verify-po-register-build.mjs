@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 const page = readFileSync("app/page.tsx", "utf8");
-for (const marker of ["poSidebarNavigation.map", "data-po-register-nav", "<PurchaseOrderRegister />"]) {
+for (const marker of ["sidebarNavigation.map", "data-po-register-nav", "<PurchaseOrderRegister />"]) {
   if (!page.includes(marker)) throw Error("PO register source missing: " + marker);
 }
 const root = "dist/client";
@@ -21,4 +21,4 @@ for (const path of files(root)) {
   if (!missing.size) break;
 }
 if (missing.size) throw Error("Refusing deployment: PO register missing from client bundle: " + [...missing].join(", "));
-console.log("PO V5 build verified: sidebar and all three register sections are in the client bundle.");
+console.log("PO V5.1 build verified: sidebar and all three register sections are in the client bundle.");
