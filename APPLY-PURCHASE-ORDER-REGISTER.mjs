@@ -9,6 +9,7 @@ if(!existsSync(page)||!existsSync(resolve(root,'app/api/access.ts'))) throw Erro
 const files=['app/purchase-order-register.tsx','app/purchase-order-register.css','app/api/purchase-order-register/route.ts','drizzle/0078_purchase_order_register.sql','drizzle/0079_purchase_order_register_v2.sql','drizzle/0080_purchase_order_register_status.sql','app/api/purchase-order-register/sync/route.ts'];
 const v1Hashes = {"app/purchase-order-register.tsx": "4d57c94d28ce978c5542db93ac13e658cda6f98c2c6f47b5a01989d887213a20", "app/purchase-order-register.css": "e458465dd978478e6fe5cda533fde9d4e712072841f5f07a3067f229e7674fb7", "app/api/purchase-order-register/route.ts": "813349e2dfff646162855789a2fa7ac7415b68e9af131035f6dab98a1c1cdfd4", "drizzle/0078_purchase_order_register.sql": "a5f2eeb1ea0f2a5ae0ad5f351cb1677ed98f5e94b7a2734cd99e73bdd3d0bc90"};
 const v2Hashes = {"drizzle/0079_purchase_order_register_v2.sql": "95ce6f7a469e2c6c83a8cbb6b49431765037d9efc5ee721170332ade0c25d611", "drizzle/0078_purchase_order_register.sql": "a5f2eeb1ea0f2a5ae0ad5f351cb1677ed98f5e94b7a2734cd99e73bdd3d0bc90", "app/purchase-order-register.tsx": "afe47aa9179361903f8f8e9873760e3f7302b2c2e280495efe8b6c3ffa8d1bba", "app/purchase-order-register.css": "a669840ec280ca26298d8e13da56fa3f63ffb20e78618b54e94fd4e06c195ea7", "app/api/purchase-order-register/route.ts": "75d3ac9a970116811d02293bc2c2c672536a7ea600995f1b7ff2ded86f1e350f"};
+const v3Hashes = {"app/purchase-order-register.tsx":"8fe48e45234044a9d54d25f93f114e731018b9b5590442d757e4455bc263cd0a"};
 const hash = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 let text=readFileSync(page,'utf8');
 const already=text.includes('import PurchaseOrderRegister from "./purchase-order-register";');
@@ -25,6 +26,56 @@ if(!already){
  replace('        ) : isStockOrdersView ? (\n          <StockOrdersWorkspace currentUser={currentUser} />','        ) : isPurchaseOrderRegisterView ? (\n          <PurchaseOrderRegister />\n        ) : isStockOrdersView ? (\n          <StockOrdersWorkspace currentUser={currentUser} />');
  replace('This user can only access Buyer Workspace, Stock Orders, Store Specials and Our Catalogue.','This user can only access Buyer Workspace, Stock Orders, Purchase Order Register, Store Specials and Our Catalogue.');
 } else if(!text.includes('isPurchaseOrderRegisterView')||!text.includes('<PurchaseOrderRegister />')) throw Error('Partial prior installation detected; inspect page.tsx before proceeding.');
+// PO recovery V5: use the same permissions as the register API and guarantee one sidebar entry.
+// No permission expansion: restricted HR, checkout and branch-stock-only identities remain isolated.
+if(!text.includes('const poSidebarNavigation =')) {
+ replace('        : availableNav;',`        : availableNav;
+  const poSidebarNavigation = (() => {
+    const role = currentUser.role || "";
+    const allowed = !["Human Resource (HR)", "Sales / Tills", "Branch Stock Orders"].includes(role) &&
+      (["Owner / Admin", "Developer / Technical Admin", "Buyer", "Regional Manager", "Store Manager", "Department Manager"].includes(role) || currentUser.access_scope === "Full company");
+    const list = sidebarNavigation.filter(n => n !== "Purchase Order Register");
+    if (!allowed) return list;
+    const index = list.indexOf("Stock Orders");
+    list.splice(index < 0 ? list.length : index + 1, 0, "Purchase Order Register");
+    return list;
+  })();`);
+ replace('{sidebarNavigation.map((n) => {','{poSidebarNavigation.map((n) => {');
+ replace('              key={n}\n              className={active === n ? "active" : ""}', '              key={n}\n              data-po-register-nav={n === "Purchase Order Register" ? "v5" : undefined}\n              className={active === n ? "active" : ""}');
+ // If the stateful navigation is unavailable for any reason, use the protected standalone page.
+ replace('                setActive(n);\n                setSearch("");','                if (n === "Purchase Order Register" && !availableNav.includes(n)) {\n                  window.location.assign("/purchase-order-register");\n                  return;\n                }\n                setActive(n);\n                setSearch("");');
+}
+if(!text.includes('data-po-register-nav')||!text.includes('<PurchaseOrderRegister />')||!text.includes('poSidebarNavigation.map'))throw Error('PO navigation repair incomplete. No changes written.');
+// PWA recovery: replace the old code-cache generation and prefer the network for executable UI assets.
+const swPath=resolve(root,'public/sw.js');
+let sw=readFileSync(swPath,'utf8');
+const cacheMarker='maliks-group-hub-shell-v11-po-recovery';
+if(!sw.includes(cacheMarker)) {
+ const cachePattern=/const CACHE = "maliks-group-hub-shell-v[^"\n]+";/;
+ if(!cachePattern.test(sw))throw Error('Service worker cache declaration differs. No changes written.');
+ sw=sw.replace(cachePattern,`const CACHE = "${cacheMarker}";`);
+ const fetchAnchor='  event.respondWith(\n    caches.match(request).then((cached) => {';
+ if(sw.split(fetchAnchor).length!==2)throw Error('Service worker fetch handler differs. No changes written.');
+ sw=sw.replace(fetchAnchor,`  // Network first for UI code; offline fallback only. Never cache API or document responses here.
+  if (request.destination === "script" || request.destination === "style" || /\\.(?:m?js|css)$/.test(url.pathname)) {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request, { cache: "no-cache" });
+        if (response.ok) {
+          const cache = await caches.open(CACHE);
+          await cache.put(request, response.clone());
+        }
+        return response;
+      } catch (error) {
+        const cached = await caches.match(request);
+        if (cached) return cached;
+        throw error;
+      }
+    })());
+    return;
+  }
+${fetchAnchor}`);
+}
 // Permit only the exact machine endpoint; the route requires its own scoped bearer secret.
 const worker=resolve(root,'worker/index.ts');
 let workerText=readFileSync(worker,'utf8');
@@ -42,10 +93,11 @@ if(!workerText.includes(syncMarker)){
 ${workerAnchor}`);
 }
 // Validate every source and destination before changing the repository.
-for(const file of files){const source=resolve(here,'PATCH_FILES',file),dest=resolve(root,file);if(!existsSync(source))throw Error(`Missing patch file: ${file}`);if(existsSync(dest)&&!readFileSync(dest).equals(readFileSync(source))&&hash(dest)!==v1Hashes[file]&&hash(dest)!==v2Hashes[file])throw Error(`Existing ${file} differs. No changes written.`);}
+for(const file of files){const source=resolve(here,'PATCH_FILES',file),dest=resolve(root,file);if(!existsSync(source))throw Error(`Missing patch file: ${file}`);if(existsSync(dest)&&!readFileSync(dest).equals(readFileSync(source))&&hash(dest)!==v1Hashes[file]&&hash(dest)!==v2Hashes[file]&&hash(dest)!==v3Hashes[file])throw Error(`Existing ${file} differs. No changes written.`);}
 if(!already){const backup=page+'.before-po-register';if(!existsSync(backup))copyFileSync(page,backup);}
 for(const file of files){const dest=resolve(root,file);mkdirSync(dirname(dest),{recursive:true});if(!existsSync(dest)||!readFileSync(dest).equals(readFileSync(resolve(here,'PATCH_FILES',file))))copyFileSync(resolve(here,'PATCH_FILES',file),dest);}
-if(!already)writeFileSync(page,text,'utf8');
+if(readFileSync(page,'utf8')!==text)writeFileSync(page,text,'utf8');
+if(readFileSync(swPath,'utf8')!==sw)writeFileSync(swPath,sw,'utf8');
 if(readFileSync(worker,'utf8')!==workerText)writeFileSync(worker,workerText,'utf8');
-console.log(already?'Purchase Order Register V3 files installed; sidebar preserved.':'Purchase Order Register added below Stock Orders.');
+console.log('Purchase Order Register V5 verified below Stock Orders; V4 live refresh and V3 sync preserved.');
 console.log('Next: npm run check; npm run db:migrate:production; deploy via existing GitHub workflow.');

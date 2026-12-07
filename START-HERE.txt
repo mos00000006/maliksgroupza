@@ -1,15 +1,13 @@
-POWERBUILD PURCHASE ORDER REGISTER V3 — dropdowns and optional Google Sheets two-way sync
+POWERBUILD PURCHASE ORDER REGISTER V5 - SIDEBAR RECOVERY
 
-HUB INSTALLATION
-1. Extract this ZIP. In the root of mos00000006/maliksgroupza, upload/replace APPLY-PURCHASE-ORDER-REGISTER.mjs and the matching paths inside PATCH_FILES. Keep all unrelated files. Upload GOOGLE-SHEETS-SETUP separately if you want it in the repository, but never add credentials to GitHub.
-2. Commit the changes together. The existing deploy.yml already executes node APPLY-PURCHASE-ORDER-REGISTER.mjs before checks; do not edit it again. The installer preserves the Hub sidebar, applies V1/V2/V3 files and adds only one dedicated sync route to the worker. Existing 0078/0079 migrations are unchanged; new 0080 preserves existing records.
-3. Check Actions for successful installer, lint/build/tests, migrations, deploy. Refresh Hub. Receipt and Outstanding status have real dropdowns in PO Register and editor. Selecting a dropdown in a row opens the editor to confirm related fields and save. Outstanding Items also shows its status dropdown. No quantities required.
+Extract the ZIP and upload its contents (not the surrounding extracted folder) to the root of mos00000006/maliksgroupza. Preserve all directories. Replace matching files. Commit once to main. Existing deploy.yml stays unchanged.
 
-STATUS RULES
-Receipt: Not received / Partial / Complete. Partial changes order status to Part received; Complete to Received in full. Dates are required for receipts. Partial or backordered orders require an outstanding item list (one per line). Outstanding status: No outstanding items / Outstanding / Backordered / Resolved. Clear received items from the list before marking resolved or closing; the audit retains prior values. Rejected/cancelled/completed cannot have outstanding items. Outstanding status is at ORDER level, not a separate per-item status. All three tabs and eight existing dashboard statuses retained.
+This restores and verifies the sidebar in the normal Hub build, refreshes old service-worker code caches, preserves the exact committed V4 automatic-refresh component, and adds a protected fallback route: /purchase-order-register.
 
-GOOGLE SHEETS SYNC (OPTIONAL, NOT CONNECTED UNTIL CONFIGURED)
-Read GOOGLE-SHEETS-SETUP/SETUP.txt. The existing .xlsx was inaccessible to the connector, so mapping is based on screenshots and V2 labels. Verify every mapped column, especially those beyond the visible screenshot, before importing. No records from the workbook are included in this ZIP. No secret has been created or shared. The sync endpoint is disabled without a 32+ character secret and branch allowlist.
+The V3 API and migrations are unchanged. Do not run Google Sheets setup again, change tokens, clear database tables or replace the Apps Script. The existing workflow will run normal tracked migrations; already-applied migrations are not reapplied.
 
-VALIDATION
-Local syntax checks (TypeScript transpilation, Node installer, Apps Script syntax), SQLite migration and audit smoke test. Full repository build, Cloudflare deployment, Access policy, Google Apps Script permissions and live two-way synchronization have not been tested. Back up workbook and test Chamdor first. If patch installation finds unexpected modified live files it refuses to overwrite them.
+Once Actions is green, reopen the Hub. The normal button should be below Stock Orders for an authorised account. Fallback: https://maliks-group-hub.moyanamoses006.workers.dev/purchase-order-register
+
+The patch retains existing PO permissions. It does not grant HR, Sales/Tills or Branch Stock Orders-only accounts access to the PO register; ask the Hub administrator if an account needs a different authorised role.
+
+The patch is not a verified live deployment. It adds a postbuild guard so a missing sidebar or missing register bundle causes the workflow to fail rather than publish silently.
