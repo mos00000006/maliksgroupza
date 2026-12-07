@@ -26,10 +26,12 @@ const rowTone=(s:Status)=>s==="Part received"?"poPart":s==="Received in full"?"p
 export default function PurchaseOrderRegister() {
  const [data,setData]=useState<Data>({orders:[],branches:[],canWrite:false});
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ const [lastRefresh,setLastRefresh]=useState<number|null>(null);
+ const [refreshError,setRefreshError]=useState(false);
  const editorRef=useRef<HTMLDivElement>(null);
  const [draft,setDraft]=useState<Order|null>(null),[query,setQuery]=useState(""),[branch,setBranch]=useState(""),[filter,setFilter]=useState("");
  const [tab,setTab]=useState<Tab>("Dashboard"),[history,setHistory]=useState<Audit[]|null>(null),[historyTitle,setHistoryTitle]=useState("");
- const load=useCallback(async()=>{setLoading(true);try{setData(await request(endpoint));}catch(e){setMessage(String(e));}finally{setLoading(false);}},[]);
+ const load=useCallback(async()=>{setLoading(true);try{setData(await request(endpoint));setLastRefresh(Date.now());setRefreshError(false);}catch(e){setRefreshError(true);setMessage(String(e));}finally{setLoading(false);}},[]);
  useEffect(()=>{void load();},[load]);
  const editorOpen=!!draft;
  
@@ -51,18 +53,15 @@ useEffect(() => {
         signal: controller.signal
       });
 
-      if (active) setData(latest);
+      if (active) {setData(latest);setLastRefresh(Date.now());setRefreshError(false);}
     } catch {
-      if (active) {
-        setMessage(current => current ||
-          "Automatic refresh failed. Retrying shortly.");
-      }
+      if (active) setRefreshError(true);
     } finally {
       pending = false;
     }
   };
 
-  const timer = window.setInterval(refresh, 30000);
+  const timer = window.setInterval(refresh, 10000);
 
   window.addEventListener("focus", refresh);
   document.addEventListener("visibilitychange", refresh);
@@ -91,7 +90,8 @@ useEffect(() => {
  const area=(key:keyof Order,label:string)=><label className="poWide">{label}<textarea rows={3} value={String(draft?.[key]??"")} onChange={e=>update(key,e.target.value)}/></label>;
  const exportView=()=>{if(tab==="Dashboard")download([["ORDER SUMMARY","Count"],...statuses.map(s=>[s,base.filter(o=>o.workflow_status===s).length]),["Total purchase orders",base.length],["Open purchase orders",base.filter(o=>!closed(o)).length]],"PO_Dashboard.csv");else if(tab==="Outstanding Items")download([outstandingHeaders,...items.map(({o,item})=>[o.po_number,o.branch,o.sent_date,o.sent_by,item,o.workflow_status,o.outstanding_status])],"Outstanding_Items.csv");else download([cols.map(c=>c[1]),...rows.map(o=>cols.map(([key])=>o[key]))],"PO_Register.csv");};
  return <section className="buyerWorkspace poRegister">
- <div className="poToolbar"><div><small>POWERBUILD · PROCUREMENT CONTROL</small><h2>Purchase Order Register</h2></div><div className="poActions"><button className="poButton" disabled={loading||busy} onClick={()=>void load()}>Refresh</button><button className="poButton" disabled={loading} onClick={exportView}>Export CSV</button>{data.canWrite&&<button className="poSave poNew" disabled={loading||!data.branches.length} onClick={()=>{setTab("PO Register");setDraft(blank(branch||(data.branches.length===1?data.branches[0]:""),data.memberName||""));setHistory(null);setMessage("");}}>+ New purchase order</button>}</div></div>
+ <div className="poToolbar"><div><small>POWERBUILD · PROCUREMENT CONTROL</small><h2>Purchase Order Register</h2></div><div className="poActions"><button className="poButton" disabled={loading||busy} onClick={()=>void load()}>Refresh now</button><button className="poButton" disabled={loading} onClick={exportView}>Export CSV</button>{data.canWrite&&<button className="poSave poNew" disabled={loading||!data.branches.length} onClick={()=>{setTab("PO Register");setDraft(blank(branch||(data.branches.length===1?data.branches[0]:""),data.memberName||""));setHistory(null);setMessage("");}}>+ New purchase order</button>}</div></div>
+ <p role="status" className="poSheetSubtitle">{refreshError?"Hub refresh failed · retrying automatically":loading?"Refreshing Hub…":editorOpen||busy?"Auto-refresh paused during editing":"Auto-refresh every 10 seconds"}{lastRefresh!==null?` · Last Hub refresh: ${new Date(lastRefresh).toLocaleTimeString("en-ZA",{timeZone:"Africa/Johannesburg"})} SAST`:""}</p>
  {message&&<div className="buyerNotice" role="status"><span>{message}</span><button onClick={()=>setMessage("")}>×</button></div>}
  <div className="poFilters poSheetFilters"><label>Branch<select value={branch} onChange={e=>setBranch(e.target.value)}><option value="">All authorised branches</option>{[...new Set([...data.branches,...data.orders.map(o=>o.branch)])].sort().map(b=><option key={b}>{b}</option>)}</select></label>{tab!=="Dashboard"&&<><label>Search<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="PO, branch, outstanding item…"/></label><label>Order status<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All statuses</option>{statuses.map(s=><option key={s}>{s}</option>)}</select></label></>}</div>
  {loading&&<p role="status">Loading register…</p>}
