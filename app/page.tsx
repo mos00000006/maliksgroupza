@@ -1778,6 +1778,8 @@ export default function Home() {
           {sidebarNavigation.map((n) => {
             // Keep the legacy module available to dedicated branch-ordering accounts only.
             if (n === "Stock Orders" && !branchStockOnlyAccess) return null;
+            // Keep dedicated procurement accounts able to access their assigned workspace.
+            if (n === "Buyer Workspace" && !buyerOnlyAccess) return null;
             return (
             <button
               key={n}
