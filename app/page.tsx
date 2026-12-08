@@ -1776,6 +1776,8 @@ export default function Home() {
             PAIA Manual
           </button>
           {sidebarNavigation.map((n) => {
+            // Keep the legacy module available to dedicated branch-ordering accounts only.
+            if (n === "Stock Orders" && !branchStockOnlyAccess) return null;
             return (
             <button
               key={n}
