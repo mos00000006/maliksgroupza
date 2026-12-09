@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { allowedWorkspaces, canWrite, getHubMember } from "../access";
+import { registeredWorkspaceName, workspaceDuplicates, workspaceNameKey } from "../../lib/workspace-identity";
 const stores = [
   "Power Build Chamdor",
   "Power Build Mohlakeng",
@@ -20,6 +21,7 @@ const stores = [
   "Best Build Kanyamazane",
   "Best Build Groblersdal",
   "Best Build Matsulu",
+  "Powerbuild Sungate",
 ];
 async function init() {
   await env.DB.prepare(
@@ -107,26 +109,25 @@ export async function POST(req: Request) {
   const p = (await req.json()) as Record<string, string>;
   if (!p.name?.trim())
     return Response.json({ error: "Workspace name required" }, { status: 400 });
-  const duplicate = await env.DB.prepare(
-    "SELECT id FROM workspaces WHERE lower(name)=lower(?) AND active=1",
-  )
-    .bind(p.name.trim())
-    .first();
-  if (duplicate)
-    return Response.json(
-      { error: "A store or workspace with this name already exists." },
-      { status: 409 },
-    );
+  const name = registeredWorkspaceName(p.name);
+  if (name.length > 150 || !["Store", "DC", "Head Office", "Wholesale Division"].includes(p.type || "Store"))
+    return Response.json({ error: "Enter a valid workspace name and type." }, { status: 400 });
+  const { results: existing } = await env.DB.prepare("SELECT name,active FROM workspaces").all<{name:string; active:number}>();
+  const duplicates = workspaceDuplicates(name, existing);
+  if (duplicates.length)
+    return Response.json({ error: `This workspace already exists (${duplicates.map(row => row.name + (row.active === 0 ? " — inactive" : "")).join(", ")}). Review the existing record instead of creating a duplicate.` }, { status: 409 });
   const w = await env.DB.prepare(
-    "INSERT INTO workspaces (name,type,region,manager,active,created_at) VALUES (?,?,?,?,1,?) RETURNING *",
+    "INSERT INTO workspaces (name,type,region,manager,active,created_at) SELECT ?,?,?,?,1,? WHERE NOT EXISTS (SELECT 1 FROM workspaces WHERE lower(trim(name))=?) RETURNING *",
   )
     .bind(
-      p.name.trim(),
+      name,
       p.type || "Store",
       p.region || "Unassigned",
       p.manager || "",
       new Date().toISOString(),
+      workspaceNameKey(name),
     )
     .first();
+  if (!w) return Response.json({error:"The workspace was created by another user. Refresh and use the existing record."}, {status:409});
   return Response.json({ workspace: w }, { status: 201 });
 }

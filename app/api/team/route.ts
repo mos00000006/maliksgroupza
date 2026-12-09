@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { getAuthenticatedUser } from "../../auth";
 import { canManageAccess, getHubMember } from "../access";
 import { initTeamTables } from "./shared";
+import { resolveWorkspaceAssignments } from "../../lib/workspace-identity";
 
 const fallbackOwner = {
   name: "Sulliman Alikutti",
@@ -179,8 +180,8 @@ export async function POST(req: Request) {
     { results: activeWorkspaces } = await env.DB.prepare(
       "SELECT name FROM workspaces WHERE active=1",
     ).all<{ name: string }>(),
-    validNames = new Set(activeWorkspaces.map((workspace) => workspace.name)),
-    validWorkspaces = requestedWorkspaces.filter((workspace) => validNames.has(workspace)),
+    resolvedWorkspaces = resolveWorkspaceAssignments(requestedWorkspaces, activeWorkspaces),
+    validWorkspaces = resolvedWorkspaces.names,
     workspaceAccess = JSON.stringify(
       role === "Buyer"
         ? ["Buyer Workspace"]
@@ -207,11 +208,23 @@ export async function POST(req: Request) {
       "https://maliks-group-hub.moyanamoses006.workers.dev/",
     ).toString(),
     createdAt = new Date().toISOString();
+  if (role !== "Buyer" && accessScope !== "Full company") {
+    if (resolvedWorkspaces.invalid.length)
+      return Response.json({ error: "Unknown, inactive or ambiguous workspace selection: " + resolvedWorkspaces.invalid.join(", ") + ". Refresh the workspace list and select the correct records." }, { status: 400 });
+    if (accessScope === "Assigned workspace" && validWorkspaces.length !== 1)
+      return Response.json({ error: "Choose exactly one active workspace for this user." }, { status: 400 });
+  }
   if (role === "Sales / Tills") {
     const store = await env.DB.prepare("SELECT name FROM workspaces WHERE lower(name)=lower(?) AND active=1 AND type='Store'")
       .bind(validWorkspaces[0] || "").first();
     if (!store) return Response.json({error:"Choose one active retail store for the Sales / Tills user."}, {status:400});
   }
+  if (role === "Branch Stock Orders") {
+    const store = await env.DB.prepare("SELECT name FROM workspaces WHERE name=? AND active=1 AND type='Store'").bind(validWorkspaces[0] || "").first();
+    if (!store) return Response.json({error:"Choose one active retail store for the Branch Stock Orders user."}, {status:400});
+  }
+  if (email === fallbackOwner.email && role !== "Owner / Admin")
+    return Response.json({error:"The Hub owner must retain owner-level access."}, {status:403});
   if (role === "Owner / Admin" && email !== fallbackOwner.email)
     return Response.json(
       { error: "Sulliman Alikutti is the sole Hub owner. Assign another access role." },
@@ -339,8 +352,8 @@ export async function PATCH(req: Request) {
     { results: activeWorkspaces } = await env.DB.prepare(
       "SELECT name FROM workspaces WHERE active=1",
     ).all<{ name: string }>(),
-    validNames = new Set(activeWorkspaces.map((workspace) => workspace.name)),
-    validWorkspaces = requestedWorkspaces.filter((workspace) => validNames.has(workspace)),
+    resolvedWorkspaces = resolveWorkspaceAssignments(requestedWorkspaces, activeWorkspaces),
+    validWorkspaces = resolvedWorkspaces.names,
     assigned = role === "Buyer"
       ? ["Buyer Workspace"]
       : role === "Branch Stock Orders" || role === "Sales / Tills"
@@ -350,11 +363,23 @@ export async function PATCH(req: Request) {
         : accessScope === "Assigned workspace" || role === "Human Resource (HR)"
           ? validWorkspaces.slice(0, 1)
           : validWorkspaces;
+  if (role !== "Buyer" && accessScope !== "Full company") {
+    if (resolvedWorkspaces.invalid.length)
+      return Response.json({ error: "Unknown, inactive or ambiguous workspace selection: " + resolvedWorkspaces.invalid.join(", ") + ". Refresh the workspace list and select the correct records." }, { status: 400 });
+    if (accessScope === "Assigned workspace" && validWorkspaces.length !== 1)
+      return Response.json({ error: "Choose exactly one active workspace for this user." }, { status: 400 });
+  }
   if (role === "Sales / Tills") {
     const store = await env.DB.prepare("SELECT name FROM workspaces WHERE lower(name)=lower(?) AND active=1 AND type='Store'")
       .bind(assigned[0] || "").first();
     if (!store) return Response.json({error:"Choose one active retail store for the Sales / Tills user."}, {status:400});
   }
+  if (role === "Branch Stock Orders") {
+    const store = await env.DB.prepare("SELECT name FROM workspaces WHERE name=? AND active=1 AND type='Store'").bind(validWorkspaces[0] || "").first();
+    if (!store) return Response.json({error:"Choose one active retail store for the Branch Stock Orders user."}, {status:400});
+  }
+  if (email === fallbackOwner.email && role !== "Owner / Admin")
+    return Response.json({error:"The Hub owner must retain owner-level access."}, {status:403});
   if (role === "Owner / Admin" && email !== fallbackOwner.email)
     return Response.json(
       { error: "Sulliman Alikutti is the sole Hub owner. Assign another access role." },
