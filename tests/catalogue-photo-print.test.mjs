@@ -20,11 +20,13 @@ test('photo filter is opt-in, preserving stock orders and POS product access', (
   assert.doesNotMatch(api, /UPDATE catalogue_products SET active=0/);
 });
 
-test('existing missing photos do not result in catalogue placeholders', () => {
+test('photographed view hides broken images and maintenance view allows photo uploads', () => {
   assert.match(ui, /const visibleProducts = useMemo/);
   assert.match(ui, /!brokenPhotoIds\.has\(product\.id\)/);
   assert.match(ui, /onError=\{\(\) => setBrokenPhotoIds/);
-  assert.doesNotMatch(ui, /<small>Product image<\/small>/);
+  assert.match(ui, /photoView === "photos" \? products.filter/);
+  assert.match(ui, /missingPhotos: "1"/);
+  assert.match(ui, /Photo not added yet/);
 });
 
 test('new catalogue products require photos', () => {

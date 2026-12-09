@@ -19,7 +19,9 @@ export async function GET(req: Request) {
   const photosOnly = url.searchParams.get("photosOnly") === "1";
   const photoFilterSql = photosOnly
     ? " AND length(trim(coalesce(image_key, ''))) > 0 AND lower(trim(image_key)) NOT IN ('static:', 'external:', 'none', 'null', 'undefined')"
-    : "";
+    : url.searchParams.get("missingPhotos") === "1"
+      ? " AND (length(trim(coalesce(image_key, ''))) = 0 OR lower(trim(image_key)) IN ('static:', 'external:', 'none', 'null', 'undefined'))"
+      : "";
   // Display true window blinds under their dedicated department without accidentally
   // hiding blind rivets, flanges, plugs, caps, or nuts from their normal categories.
   // All matching expressions are constants; the category remains a bound parameter.

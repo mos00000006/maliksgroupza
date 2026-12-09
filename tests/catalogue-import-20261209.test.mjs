@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync,readdirSync} from "node:fs";
+import {DatabaseSync} from "node:sqlite";
+const dir=new URL("../drizzle/",import.meta.url);
+const files=readdirSync(dir).filter(n=>/^00(?:8[3-9]|9[0-3])_catalogue_import_20261209_/.test(n)).sort();
+test("all 8760 supplied catalogue records are staged and existing products are never modified",()=>{
+ const db=new DatabaseSync(":memory:");
+ db.exec(`CREATE TABLE catalogue_products (id INTEGER PRIMARY KEY,code TEXT UNIQUE,name TEXT,description TEXT,category TEXT,image_name TEXT,image_type TEXT,image_size INTEGER,image_key TEXT,active INTEGER,created_by TEXT,created_at TEXT,updated_by TEXT,updated_at TEXT);
+ INSERT INTO catalogue_products VALUES(1,'10-10901','Existing original','keep description','Garden','old.png','image/png',99,'old.png',1,'staff','old','staff','old'),(2,'OTHER','LS ELECTRIC LINE TRIMMER LS900','original','Garden','','',0,'',1,'staff','old','staff','old'),(3,'100001','Inactive brick','original','Bricks & Blocks','','',0,'',0,'staff','old','staff','old');`);
+ const before=db.prepare("SELECT * FROM catalogue_products ORDER BY id").all();
+ assert.equal(files.length,11);
+ for(const f of files)db.exec(readFileSync(new URL(f,dir),"utf8"));
+ assert.equal(db.prepare("SELECT count(*) AS n FROM catalogue_import_20261209").get().n,8760);
+ assert.equal(db.prepare("SELECT status FROM catalogue_import_20261209 WHERE code='10-10901'").get().status,"existing_code");
+ assert.equal(db.prepare("SELECT status FROM catalogue_import_20261209 WHERE code='10-90000'").get().status,"existing_name");
+ assert.equal(db.prepare("SELECT status FROM catalogue_import_20261209 WHERE code='100001'").get().status,"existing_code");
+ assert.deepEqual(db.prepare("SELECT * FROM catalogue_products WHERE id<=3 ORDER BY id").all(),before);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM catalogue_import_20261209 WHERE status='pending'").get().n,0);
+ const added=db.prepare("SELECT count(*) AS n FROM catalogue_import_20261209 WHERE status='added'").get().n;
+ assert.equal(db.prepare("SELECT count(*) AS n FROM catalogue_products WHERE created_by='system:touch365-20261209-import' AND image_key='' AND image_size=0").get().n,added);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM (SELECT lower(trim(code)) FROM catalogue_products GROUP BY lower(trim(code)) HAVING count(*)>1)").get().n,0);
+ db.close();
+});

@@ -72,6 +72,7 @@ const apiResult = async (response: Response) => {
     pages?: number;
     total?: number;
     can_manage?: boolean;
+    can_edit?: boolean;
     product?: CatalogueProduct | null;
     ok?: boolean;
   };
@@ -236,10 +237,12 @@ const CATALOGUE_CATEGORIES = [
 export default function Catalogue({ currentUserEmail = "" }: { currentUserEmail?: string }) {
   const [products, setProducts] = useState<CatalogueProduct[]>([]);
   const [brokenPhotoIds, setBrokenPhotoIds] = useState<Set<number>>(() => new Set());
-  // Even a stale R2/external image link must never leave a blank product card.
+  const [photoView, setPhotoView] = useState<"photos" | "missing" | "all">("photos");
+  const [importSummary, setImportSummary] = useState<string>("");
+  // Preserve the photographed view; explicit maintenance views include missing images.
   const visibleProducts = useMemo(
-    () => products.filter((product) => Boolean(product.image_url?.trim()) && !brokenPhotoIds.has(product.id)),
-    [products, brokenPhotoIds],
+    () => photoView === "photos" ? products.filter((product) => Boolean(product.image_url?.trim()) && !brokenPhotoIds.has(product.id)) : products,
+    [products, brokenPhotoIds, photoView],
   );
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
@@ -294,7 +297,7 @@ export default function Catalogue({ currentUserEmail = "" }: { currentUserEmail?
       const params = new URLSearchParams({
         page: String(targetPage),
         pageSize: String(CATALOGUE_PAGE_SIZE),
-        photosOnly: "1",
+        ...(photoView === "photos" ? {photosOnly: "1"} : photoView === "missing" ? {missingPhotos: "1"} : {}),
       });
       if (search.trim()) params.set("q", search.trim());
       if (category && category !== "All Products") params.set("category", category);
@@ -307,13 +310,14 @@ export default function Catalogue({ currentUserEmail = "" }: { currentUserEmail?
       setTotal(result.total || 0);
       setCanManage(Boolean(result.can_manage));
       setCanEdit(Boolean(result.can_edit));
+      setBrokenPhotoIds(new Set());
     } catch (caught) {
       if (id !== requestId.current) return;
       setError(caught instanceof Error ? caught.message : "Could not load the catalogue.");
     } finally {
       if (id === requestId.current) setLoading(false);
     }
-  }, [categoryFilter]);
+  }, [categoryFilter, photoView]);
 
   const getLeafletTurn = useCallback((direction: -1 | 1): LeafletTurnState | null => {
     if (!leafletPages.length) return null;
@@ -540,6 +544,14 @@ export default function Catalogue({ currentUserEmail = "" }: { currentUserEmail?
     setEditorOpen(true);
   };
 
+  const viewImportSummary = async () => {
+    try {
+      const response = await fetch("/api/catalogue/import-summary", {cache:"no-store"});
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error || "Import summary unavailable.");
+      setImportSummary(`${data.total} source rows · ${data.added} added · ${data.skipped} duplicates skipped · ${data.non_product} non-product entries excluded · ${data.pending} pending.`);
+    } catch (caught) { setImportSummary(caught instanceof Error ? caught.message : "Import summary unavailable."); }
+  };
   const save = async () => {
     if (saving || !(editing ? canEdit : canManage)) return;
     if (!draft.code.trim() || !draft.name.trim()) {
@@ -737,6 +749,13 @@ export default function Catalogue({ currentUserEmail = "" }: { currentUserEmail?
         {expectedManager && canManage && <em>Catalogue administrator</em>}
       </div>
 
+      <div className="catalogueSummary" role="group" aria-label="Product photo filter">
+        <button type="button" className={photoView==="photos"?"primary":""} aria-pressed={photoView==="photos"} onClick={()=>setPhotoView("photos")}>With photos</button>
+        <button type="button" className={photoView==="all"?"primary":""} aria-pressed={photoView==="all"} onClick={()=>setPhotoView("all")}>All products</button>
+        <button type="button" className={photoView==="missing"?"primary":""} aria-pressed={photoView==="missing"} onClick={()=>setPhotoView("missing")}>Missing photos</button>
+        {canManage && <button type="button" onClick={()=>void viewImportSummary()}>Import summary</button>}
+        {importSummary && <span role="status">{importSummary}</span>}
+      </div>
       <section className="catalogueCategoryStrip" aria-label="Catalogue categories">
         <div className="catalogueCategoryStripTitle">
           <small>SHOP BY CATEGORY</small>
@@ -781,7 +800,7 @@ export default function Catalogue({ currentUserEmail = "" }: { currentUserEmail?
         <div className="catalogueEmpty">
           <i>▧</i>
           <h3>{query || categoryFilter !== "All Products" ? "No products match this catalogue view" : "The catalogue is ready for products"}</h3>
-          <p>{query || categoryFilter !== "All Products" ? `Try another product name, code or category${categoryFilter !== "All Products" ? `, or add products under ${categoryFilter}.` : "."}` : canManage ? "Add the first product, code, description and picture." : "Only products with working pictures appear in the catalogue."}</p>
+          <p>{query || categoryFilter !== "All Products" ? `Try another product name, code or category${categoryFilter !== "All Products" ? `, or add products under ${categoryFilter}.` : "."}` : canManage ? "Add the first product, code, description and picture." : "Use All products or Missing photos to browse products that still need images."}</p>
           {!query && canManage && <button className="primary" onClick={openAdd}>Add first product</button>}
         </div>
       ) : (
@@ -794,14 +813,10 @@ export default function Catalogue({ currentUserEmail = "" }: { currentUserEmail?
               return (
               <article className={`catalogueCard${assorted ? " catalogueCard--assorted" : ""}${tommyFixVariant ? " catalogueCard--tommy" : ""}`} key={product.id}>
                 <div className="catalogueImage">
-                  {/* Photo-only catalogue: never render a no-image placeholder. */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={product.image_url}
-                    alt={product.name}
-                    loading="lazy"
-                    onError={() => setBrokenPhotoIds((previous) => new Set(previous).add(product.id))}
-                  />
+                  {product.image_url?.trim() && !brokenPhotoIds.has(product.id) ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img src={product.image_url} alt={product.name} loading="lazy" onError={() => setBrokenPhotoIds((previous) => new Set(previous).add(product.id))}/>
+                  ) : <span style={{display:"grid",placeItems:"center",height:"100%",color:"#64748b",fontSize:13}}>Photo not added yet</span>}
                   {!assorted && <b>{product.code}</b>}
                 </div>
                 <div className="catalogueCardBody">
