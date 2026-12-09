@@ -19,6 +19,11 @@ export async function PATCH(
   if (!existing) return Response.json({ error: "Product not found." }, { status: 404 });
 
   const form = await req.formData();
+  const expectedUpdatedAt = form.get("expected_updated_at");
+  if (typeof expectedUpdatedAt !== "string" || !expectedUpdatedAt)
+    return Response.json({ error: "Refresh the catalogue and reopen this product before editing." }, { status: 428 });
+  if (expectedUpdatedAt !== String(existing.updated_at || ""))
+    return Response.json({ error: "Another user changed this product. Close the editor, refresh and reopen it before saving." }, { status: 409 });
   const code = String(form.get("code") || existing.code || "").trim();
   const name = String(form.get("name") || existing.name || "").trim();
   const description = String(form.get("description") ?? existing.description ?? "").trim();
@@ -49,12 +54,13 @@ export async function PATCH(
     imageSize = image.size;
   }
 
-  const now = new Date().toISOString();
+  const timestamp = new Date().toISOString();
+  const now = timestamp === expectedUpdatedAt ? new Date(Date.parse(timestamp) + 1).toISOString() : timestamp;
   try {
     const row = await env.DB.prepare(
       `UPDATE catalogue_products SET
        code=?,name=?,description=?,category=?,image_name=?,image_type=?,image_size=?,image_key=?,updated_by=?,updated_at=?
-       WHERE id=? RETURNING *`,
+       WHERE id=? AND active=1 AND updated_at=? RETURNING *`,
     )
       .bind(
         code,
@@ -68,8 +74,13 @@ export async function PATCH(
         member.email,
         now,
         id,
+        expectedUpdatedAt,
       )
       .first<Record<string, unknown>>();
+    if (!row) {
+      if (newImageKey) await env.BUCKET.delete(newImageKey).catch(() => undefined);
+      return Response.json({ error: "Another user changed or removed this product. Close the editor and reload before saving." }, { status: 409 });
+    }
     const oldKey = String(existing.image_key || "");
     if (newImageKey && oldKey && oldKey !== newImageKey && !oldKey.startsWith("static:") && !oldKey.startsWith("external:"))
       await env.BUCKET.delete(oldKey).catch(() => undefined);

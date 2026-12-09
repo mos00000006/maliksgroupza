@@ -818,7 +818,7 @@ export default function OperationalView({
   if (active === "Executive Overview")
     return (
       <>
-        <ExecutiveOverview tasks={tasks} workspaces={workspaces} navigateTo={navigateTo} openWorkspaces={() => openWorkspaces()} />
+        <ExecutiveOverview navigateTo={navigateTo} openWorkspaces={() => openWorkspaces()} />
         <Kpis tasks={tasks} onSelect={pick} activeMetric={metric} />
         {drillModal}
         <ExecutiveCharts

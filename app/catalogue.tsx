@@ -559,6 +559,7 @@ export default function Catalogue({ currentUserEmail = "" }: { currentUserEmail?
       form.append("name", draft.name.trim());
       form.append("description", draft.description.trim());
       form.append("category", draft.category.trim() || "General");
+      if (editing) form.append("expected_updated_at", editing.updated_at);
       if (uploadImage) form.append("image", uploadImage);
       const response = await fetch(editing ? `/api/catalogue/${editing.id}` : "/api/catalogue", {
         method: editing ? "PATCH" : "POST",
