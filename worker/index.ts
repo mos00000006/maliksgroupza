@@ -1,4 +1,5 @@
 import { vehiclePublicRequest } from "../app/lib/vehicle-public";
+import { receiveTouch365Report } from "../app/lib/touch365-intake";
 import { attendancePublicRequest, attendanceResponse } from "../app/lib/attendance-public";
 import { purgeExpiredAssessments } from "../app/lib/assessment-retention";
 import { assessmentPublicRequest, assessmentResponse } from "../app/lib/assessment-public";
@@ -20,6 +21,7 @@ interface Env {
   CF_ACCESS_TEAM_DOMAIN?: string;
   CF_ACCESS_AUD?: string;
   LOCAL_DEV_AUTH?: string;
+  TOUCH365_SYNC_ENABLED?: string;
   IMAGES: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -165,6 +167,11 @@ const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     try {
       const url = new URL(request.url);
+
+      // Dedicated machine intake only. Never grant a connector a staff session.
+      if (url.pathname === "/api/branch-intelligence/touch365/intake") {
+        return secure(await receiveTouch365Report(request, env.DB, env.TOUCH365_SYNC_ENABLED === "true"));
+      }
 
       if (url.pathname === "/_vinext/image") {
         const allowedWidths = [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES];
