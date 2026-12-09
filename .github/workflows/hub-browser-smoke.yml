@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -26,8 +26,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npm install --no-save --package-lock=false playwright@1.56.1
-      - run: npx playwright install --with-deps chromium
+      - name: Install isolated browser test dependencies
+        run: npm install --prefix "$RUNNER_TEMP/hub-browser-tools" --no-save --package-lock=false playwright@1.56.1
+      - run: '"$RUNNER_TEMP/hub-browser-tools/node_modules/.bin/playwright" install --with-deps chromium'
       - name: Apply migrations to disposable local database
         run: npx wrangler d1 migrations apply maliks-group-hub-db --local --config infrastructure/wrangler.jsonc --persist-to "$RUNNER_TEMP/hub-browser-state"
       - name: Test browser against local Worker
@@ -41,4 +42,4 @@ jobs:
             if curl -fsS http://127.0.0.1:5173/ >/dev/null; then break; fi
             sleep 2
           done
-          node scripts/hub-browser-smoke.mjs
+          HUB_PLAYWRIGHT_MODULE="$RUNNER_TEMP/hub-browser-tools/node_modules/playwright/index.mjs" node scripts/hub-browser-smoke.mjs || { tail -100 "$RUNNER_TEMP/hub-browser-server.log"; exit 1; }

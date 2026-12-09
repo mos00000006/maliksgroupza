@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-const { chromium }=await import("playwright");
+const { chromium }=await import(process.env.HUB_PLAYWRIGHT_MODULE || "playwright");
 const base=process.env.HUB_BROWSER_BASE||"http://127.0.0.1:5173";
 const url=new URL(base);
 assert.equal(url.protocol,"http:");
@@ -13,6 +13,7 @@ try{
     await page.goto(base,{waitUntil:"domcontentloaded",timeout:60000});
     await page.getByRole("heading",{name:"PowerBuild Group Performance",exact:true}).waitFor({timeout:60000});
     await page.getByRole("button",{name:"Refresh",exact:true}).waitFor();
+    await page.getByRole("button",{name:"Refresh",exact:true}).click({trial:true});
     await page.route("**/api/pnl",route=>route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:"Synthetic outage"})}));
     await page.getByRole("button",{name:"Refresh",exact:true}).click();
     await page.getByText("Some data is unavailable. Figures from failed sources are hidden.",{exact:true}).waitFor({timeout:30000});

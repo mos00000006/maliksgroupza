@@ -6,7 +6,6 @@ type Result={checked_at:string;checks:ReadinessCheck[];approved:boolean};
 export default function ReadinessCentre(){
   const [result,setResult]=useState<Result|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState("");
   const load=useCallback(async(signal?:AbortSignal)=>{
-    setBusy(true);setError("");
     try{
       const response=await fetch("/api/system-control-centre/readiness",{cache:"no-store",signal});
       const body=await response.json();
@@ -18,7 +17,7 @@ export default function ReadinessCentre(){
   useEffect(()=>{const controller=new AbortController();void load(controller.signal);return()=>controller.abort();},[load]);
   const count=(value:ReadinessCheck["status"])=>result?.checks.filter(check=>check.status===value).length??0;
   return <section className="sysPanel" aria-label="2027 readiness checks">
-    <div className="sysPanelHeader"><div><h3>2027 Operational Readiness</h3><p>Read-only production diagnostics. Passing technical checks does not certify the business workflow.</p></div><button type="button" disabled={busy} onClick={()=>void load()}>{busy?"Checking…":"Refresh checks"}</button></div>
+    <div className="sysPanelHeader"><div><h3>2027 Operational Readiness</h3><p>Read-only production diagnostics. Passing technical checks does not certify the business workflow.</p></div><button type="button" disabled={busy} onClick={()=>{setBusy(true);setError("");void load();}}>{busy?"Checking…":"Refresh checks"}</button></div>
     {busy&&<p role="status">Checking live data sources…</p>}
     {error&&<p role="alert">{error}</p>}
     {!busy&&result&&<>
