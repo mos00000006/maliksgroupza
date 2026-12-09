@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import ReadinessCentre from "./readiness-centre";
 
 type CurrentHubUser = {
   name: string;
@@ -67,6 +68,7 @@ type SystemData = {
 
 const tabs = [
   "Overview",
+  "2027 Readiness",
   "User Access",
   "Audit Log",
   "Errors",
@@ -104,6 +106,7 @@ export default function SystemControlCentre({
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState("");
   const [message, setMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [selectedEmail, setSelectedEmail] = useState("");
 
   const flash = (value: string) => {
@@ -113,18 +116,21 @@ export default function SystemControlCentre({
 
   const load = async () => {
     setLoading(true);
+    setLoadError("");
     try {
       const response = await fetch("/api/system-control-centre", {
         cache: "no-store",
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        flash(result.error || "System Control Centre could not be loaded.");
+      if (!response.ok || !result.health || !Array.isArray(result.users)) {
+        setLoadError(String(result.error || "System Control Centre could not be loaded."));
         return;
       }
 
       setData(result);
       setSelectedEmail((current) => current || result.users?.[0]?.email || "");
+    } catch {
+      setLoadError("System Control Centre could not connect. Displayed information may be stale.");
     } finally {
       setLoading(false);
     }
@@ -208,7 +214,8 @@ export default function SystemControlCentre({
   if (!data)
     return (
       <div className="systemControlLoading">
-        System Control Centre is unavailable.
+        <p role="alert">{loadError || "System Control Centre is unavailable."}</p>
+        <button type="button" onClick={() => void load()}>Retry</button>
       </div>
     );
 
@@ -296,6 +303,8 @@ export default function SystemControlCentre({
         ))}
       </div>
 
+      {loadError && <div role="alert" className="systemControlLoading">{loadError} <button type="button" onClick={() => void load()}>Retry</button></div>}
+      {tab === "2027 Readiness" && <ReadinessCentre />}
       {tab === "Overview" && (
         <>
           <div className="sysCards">
@@ -341,10 +350,10 @@ export default function SystemControlCentre({
 
             <article className="sysCard">
               <div className="sysCardTop">
-                <div><span>Backup</span><b>{lastBackup ? "Protected" : "Missing"}</b></div>
-                <i className={`sysDot ${lastBackup ? "good" : "bad"}`} />
+                <div><span>Backup</span><b>{data.health.backup.ok ? "Object verified" : "Unverified"}</b></div>
+                <i className={`sysDot ${data.health.backup.ok ? "good" : "bad"}`} />
               </div>
-              <small>{lastBackup ? `Last: ${fmtDate(lastBackup.created_at)}` : "Create the first database snapshot"}</small>
+              <small>{data.health.backup.message || "Snapshot existence is not proof of recovery."}</small>
             </article>
           </div>
 
@@ -394,11 +403,11 @@ export default function SystemControlCentre({
                 <div className="sysHealthRow">
                   <div>
                     <strong>Database snapshot</strong>
-                    <small>In-Hub business-data snapshot stored in R2. Auth/push secrets are excluded.</small>
+                    <small>Partial business-data snapshot stored in R2. Restore and uploaded files require separate verification.</small>
                   </div>
                   <div className="sysHealthValue">
-                    <i className={`sysDot ${lastBackup ? "good" : "bad"}`} />
-                    {lastBackup ? fmtDate(lastBackup.created_at) : "Not created"}
+                    <i className={`sysDot ${data.health.backup.ok ? "good" : "bad"}`} />
+                    {data.health.backup.ok && lastBackup ? fmtDate(lastBackup.created_at) : "Not verified"}
                   </div>
                 </div>
               </div>
@@ -640,8 +649,7 @@ export default function SystemControlCentre({
             <div>
               <h3>Database snapshots</h3>
               <p>
-                Business-data JSON snapshots stored in the Hub&apos;s R2 bucket. Push/VAPID
-                secrets and notification noise are excluded.
+                Restricted business-data JSON snapshots in R2. These are not full disaster-recovery backups. Keep confidential; test restoration separately.
               </p>
             </div>
 

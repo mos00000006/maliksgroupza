@@ -206,7 +206,7 @@ export async function GET(req:Request){
   const selected=id?visible.find(d=>d.id===id):undefined;
   const assignments=canManageAccess(ctx.member)?await env.DB.prepare('SELECT email,branch_name,duty,active FROM stock_ops_assignments ORDER BY branch_name,email').all<Assignment>():{results:[] as Assignment[]};
   return out({me:{email:ctx.member.email,name:ctx.member.name,role:ctx.member.role,full:ctx.full,manager:ctx.manager,can_assign:canManageAccess(ctx.member)},locations:ctx.locations.map(w=>({name:w.name,type:w.type})),assignments:assignments.results,my_assignments:ctx.assignments,documents:visible,document:selected?await documentWithLines(selected):null,notice:'Stock posting activates only after verified opening stock by branch. No accounting or sales integration is enabled.'});
- }catch(e){return err('Stock Operations could not load. Confirm the required stock migrations (0022, 0056, 0057, 0072–0077) were applied.',503);}
+ }catch{return err('Stock Operations could not load. Confirm the required stock migrations (0022, 0056, 0057, 0072–0077) were applied.',503);}
 }
 
 export async function POST(req:Request){

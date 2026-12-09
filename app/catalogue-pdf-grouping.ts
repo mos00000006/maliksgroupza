@@ -18,7 +18,6 @@ export function cataloguePdfCategory(p: CataloguePdfGroupingProduct): string {
   const code = clean(p.code).toUpperCase();
   const category = clean(p.category) || "General";
   const cat = category.toUpperCase();
-  const text = `${name} ${clean(p.description).toUpperCase()}`;
 
   // Avoid treating blind rivets, blind flanges and blanking caps as window blinds.
   if (has(name, /\b(?:BLINDS?|VENETIAN BLINDS?|ROLLER BLINDS?)\b/) &&

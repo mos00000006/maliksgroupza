@@ -1,5 +1,5 @@
 import {env} from 'cloudflare:workers';
-import {getHubMember,allowedWorkspaces,canWrite,canManageAccess} from '../../access';
+import {getHubMember,allowedWorkspaces,canWrite} from '../../access';
 import {isStockManager} from '../stock-domain.mjs';
 
 const out=(value:unknown,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});

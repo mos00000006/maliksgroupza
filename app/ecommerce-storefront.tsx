@@ -45,7 +45,6 @@ export default function EcommerceStorefront({ channel }: Props) {
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [storeSearch, setStoreSearch] = useState("");
   const [category, setCategory] = useState("");
   const [page, setPage] = useState(1);
   const [cart, setCart] = useState<CartLine[]>([]);

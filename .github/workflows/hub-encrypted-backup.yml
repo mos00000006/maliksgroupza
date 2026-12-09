@@ -1,0 +1,47 @@
+name: Encrypted Hub recovery export
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 1 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: hub-recovery-export
+  cancel-in-progress: false
+jobs:
+  encrypted-export:
+    if: ${{ vars.HUB_BACKUPS_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.HUB_BACKUP_D1_TOKEN }}
+      MALIKS_GROUP_D1_DATABASE_ID: ${{ secrets.MALIKS_GROUP_D1_DATABASE_ID }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.HUB_BACKUP_R2_ACCESS_KEY }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.HUB_BACKUP_R2_SECRET_KEY }}
+      HUB_BACKUP_PUBLIC_KEY: ${{ secrets.HUB_BACKUP_PUBLIC_KEY }}
+      HUB_BACKUP_RECIPIENT: ${{ vars.HUB_BACKUP_RECIPIENT }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check backup dependencies
+        run: |
+          command -v aws
+          command -v gpg
+      - name: Encrypt export
+        run: bash scripts/export-encrypted-hub-backup.sh "$RUNNER_TEMP/hub-recovery.tar.gz.gpg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hub-recovery-encrypted-${{ github.run_id }}
+          path: ${{ runner.temp }}/hub-recovery.tar.gz.gpg
+          retention-days: 14
+          if-no-files-found: error
+      - name: Clean runner export
+        if: always()
+        run: rm -f "$RUNNER_TEMP/hub-recovery.tar.gz.gpg" "$RUNNER_TEMP/hub-recovery.tar.gz.gpg.partial"

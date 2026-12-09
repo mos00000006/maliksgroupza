@@ -52,7 +52,6 @@ const createPageCanvas = () => {
 };
 
 const BLUE = "#0b4f94";
-const DEEP_BLUE = "#17344f";
 const NAVY = "#0f2350";
 const YELLOW = "#ffd23f";
 const LIGHT = "#f5f8fc";
@@ -60,7 +59,6 @@ const MID = "#d9e3ee";
 const TEXT = "#0f172a";
 const MUTED = "#66768a";
 const WHITE = "#ffffff";
-const SOFT_BLUE = "#eaf2fb";
 const FONT_REGULAR = '"Nexa", "Nexa Regular", Arial, sans-serif';
 const FONT_BOLD = '"Nexa", "Nexa Bold", Arial, sans-serif';
 

@@ -98,7 +98,7 @@ export async function POST(req:Request){
     return fail('Cash Office queue unavailable. The quotation was not confirmed; retry the same request.',503);
   }
 }
-export async function GET(req:Request){
+export async function GET(){
   const permission=await access(req);if('error' in permission)return permission.error!;
   const {member,allowed}=permission;
   const search=new URL(req.url).searchParams;
