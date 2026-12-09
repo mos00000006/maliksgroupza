@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { canWrite, BRANCH_STOCK_ROLE, HUMAN_RESOURCE_ROLE, SALES_TILLS_ROLE, type HubMember } from "../access";
+import type { HubMember } from "../access";
 
 export const CATALOGUE_MANAGERS = new Set([
   "moyanamoses006@icloud.com",
@@ -15,7 +15,7 @@ export const canManageCatalogue = (email?: string | null) =>
  * Creation, deletion and administrative tools keep the original allowlist.
  */
 export const canEditCatalogue = (member: HubMember | null | undefined) =>
-  Boolean(member && canWrite(member) && ![BRANCH_STOCK_ROLE, HUMAN_RESOURCE_ROLE, SALES_TILLS_ROLE].includes(member.role));
+  Boolean(member && member.role !== "Read only" && member.role !== "Viewer" && member.access_scope !== "Read only" && !["Branch Stock Orders", "Human Resource (HR)", "Sales / Tills"].includes(member.role));
 
 /**
  * Catalogue schema and prepared stock are migration-managed.
