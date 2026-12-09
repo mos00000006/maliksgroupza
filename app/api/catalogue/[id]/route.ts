@@ -1,14 +1,14 @@
 import { env } from "cloudflare:workers";
 import { getHubMember } from "../../access";
-import { canManageCatalogue, initCatalogueTable, productResponse } from "../shared";
+import { canEditCatalogue, canManageCatalogue, initCatalogueTable, productResponse } from "../shared";
 
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   await initCatalogueTable();
-  const member = await getHubMember();
-  if (!member || !canManageCatalogue(member.email))
+  const member = await getHubMember({ allowBuyerAccess: true });
+  if (!member || !canEditCatalogue(member))
     return Response.json({ error: "Catalogue editing is restricted." }, { status: 403 });
   const { id } = await params;
   const existing = await env.DB.prepare(

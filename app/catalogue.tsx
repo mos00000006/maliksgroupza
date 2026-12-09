@@ -248,6 +248,7 @@ export default function Catalogue({ currentUserEmail = "" }: { currentUserEmail?
   const [categoryFilter, setCategoryFilter] = useState("All Products");
   const [loading, setLoading] = useState(true);
   const [canManage, setCanManage] = useState(false);
+  const [canEdit, setCanEdit] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<CatalogueProduct | null>(null);
   const [draft, setDraft] = useState<CatalogueDraft>(emptyDraft);
@@ -305,6 +306,7 @@ export default function Catalogue({ currentUserEmail = "" }: { currentUserEmail?
       setPages(result.pages || 1);
       setTotal(result.total || 0);
       setCanManage(Boolean(result.can_manage));
+      setCanEdit(Boolean(result.can_edit));
     } catch (caught) {
       if (id !== requestId.current) return;
       setError(caught instanceof Error ? caught.message : "Could not load the catalogue.");
@@ -524,7 +526,7 @@ export default function Catalogue({ currentUserEmail = "" }: { currentUserEmail?
   };
 
   const openEdit = (product: CatalogueProduct) => {
-    if (!canManage) return;
+    if (!canEdit) return;
     setEditing(product);
     setDraft({
       code: product.code,
@@ -539,7 +541,7 @@ export default function Catalogue({ currentUserEmail = "" }: { currentUserEmail?
   };
 
   const save = async () => {
-    if (saving || !canManage) return;
+    if (saving || !(editing ? canEdit : canManage)) return;
     if (!draft.code.trim() || !draft.name.trim()) {
       setError("Enter the product code and product name.");
       return;
@@ -813,10 +815,10 @@ export default function Catalogue({ currentUserEmail = "" }: { currentUserEmail?
                     <p>{displayDescription}</p>
                   )}
                   {assorted && <div className="catalogueAssortedBadge">ASSORTED</div>}
-                  {canManage && (
+                  {(canEdit || canManage) && (
                     <div className="catalogueManageActions">
-                      <button onClick={() => openEdit(product)}>Edit</button>
-                      <button className="dangerText" onClick={() => setDeleteProduct(product)}>Remove</button>
+                      {canEdit && <button onClick={() => openEdit(product)}>Edit</button>}
+                      {canManage && <button className="dangerText" onClick={() => setDeleteProduct(product)}>Remove</button>}
                     </div>
                   )}
                 </div>
@@ -995,7 +997,7 @@ export default function Catalogue({ currentUserEmail = "" }: { currentUserEmail?
         </div>
       )}
 
-      {editorOpen && canManage && (
+      {editorOpen && (editing ? canEdit : canManage) && (
         <div className="overlay catalogueEditorOverlay" onMouseDown={() => !saving && setEditorOpen(false)}>
           <div className="catalogueEditor" onMouseDown={(event) => event.stopPropagation()}>
             <header>

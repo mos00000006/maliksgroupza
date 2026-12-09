@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { getHubMember } from "../access";
-import { canManageCatalogue, initCatalogueTable, productResponse } from "./shared";
+import { canEditCatalogue, canManageCatalogue, initCatalogueTable, productResponse } from "./shared";
 
 export async function GET(req: Request) {
   await initCatalogueTable();
@@ -101,6 +101,7 @@ export async function GET(req: Request) {
     total,
     pages,
     can_manage: canManageCatalogue(member.email),
+    can_edit: canEditCatalogue(member),
   });
 }
 

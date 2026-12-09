@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { canWrite, BRANCH_STOCK_ROLE, HUMAN_RESOURCE_ROLE, SALES_TILLS_ROLE, type HubMember } from "../access";
 
 export const CATALOGUE_MANAGERS = new Set([
   "moyanamoses006@icloud.com",
@@ -8,6 +9,13 @@ export const CATALOGUE_MANAGERS = new Set([
 
 export const canManageCatalogue = (email?: string | null) =>
   Boolean(email && CATALOGUE_MANAGERS.has(email.trim().toLowerCase()));
+
+/** Editing existing products is available to active writable catalogue users.
+ * Dedicated stock-ordering, HR and cashier roles retain their existing scope.
+ * Creation, deletion and administrative tools keep the original allowlist.
+ */
+export const canEditCatalogue = (member: HubMember | null | undefined) =>
+  Boolean(member && canWrite(member) && ![BRANCH_STOCK_ROLE, HUMAN_RESOURCE_ROLE, SALES_TILLS_ROLE].includes(member.role));
 
 /**
  * Catalogue schema and prepared stock are migration-managed.
