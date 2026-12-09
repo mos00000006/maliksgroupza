@@ -44,11 +44,11 @@ export default function BranchIntelligence(){
   const captured=rows.filter(row=>row.captured_pnl!==null);
   const metrics=[["Trading turnover","—","Awaiting ERP sales"],["Gross profit","—","Awaiting ERP cost and sales"],["Target achieved","—","Awaiting ERP turnover and target"],["ERP connected",data?"0 / "+rows.length:"—","No Touch365/Klipboard link configured"]];
   return <div className={styles.root}>
-    <section className={styles.hero}><div><small>MALIKS GROUP HUB · GROUP REPORTING</small><h2>Branch Intelligence</h2><p>Trading & operational performance across your authorised stores.</p></div><div className={styles.heroStatus}><i/>ERP integration pending</div></section>
+    <section className={styles.hero}><div><small>MALIKS GROUP HUB · GROUP REPORTING</small><h2>Branch Intelligence</h2><p>Group-wide trading & operational performance across all registered stores.</p></div><div className={styles.heroStatus}><i/>ERP integration pending</div></section>
     <section className={styles.toolbar} aria-label="Report filters">
       <div className={styles.periods}>{periods.map(item=><button type="button" key={item} aria-pressed={item===period} className={item===period?styles.selected:""} onClick={()=>setPeriod(item)}>{item}</button>)}</div>
       <label>Reporting date<input type="date" min="2000-01-01" max={southAfricaDate()} value={date} onChange={e=>{if(e.target.value)setDate(e.target.value);}}/></label>
-      <label>Branch<select value={branch} onChange={e=>setBranch(e.target.value)}><option value="all">All accessible branches</option>{available.map(row=><option value={String(row.id)} key={row.id}>{row.name}</option>)}</select></label>
+      <label>Branch<select value={branch} onChange={e=>setBranch(e.target.value)}><option value="all">All branches</option>{available.map(row=><option value={String(row.id)} key={row.id}>{row.name}</option>)}</select></label>
       <div className={styles.actions}><button type="button" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>Refresh</button><button type="button" disabled={!data} onClick={download}>Export CSV</button></div>
     </section>
     <nav className={styles.tabs} aria-label="Branch intelligence sections">{sections.map(([title])=><button type="button" key={title} aria-current={section===title?"page":undefined} onClick={()=>setSection(title)}>{title}</button>)}</nav>

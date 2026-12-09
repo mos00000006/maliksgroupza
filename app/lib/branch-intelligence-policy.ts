@@ -1,6 +1,7 @@
-// Financially sensitive reporting: only designated management roles.
-export function canViewBranchIntelligence(role: string) {
-  return ["Owner / Admin", "Developer / Technical Admin", "Executive / EXCO", "Operations Manager", "Regional Manager", "Store Manager"].includes(role);
+// Group-wide trading information requires the explicit Full company scope.
+// Only these three roles may hold that scope under the Hub team-management policy.
+export function canViewBranchIntelligence(role: string, accessScope: string) {
+  return accessScope === "Full company" && ["Owner / Admin", "Developer / Technical Admin", "Executive / EXCO"].includes(role);
 }
 export const periods = ["Daily","Weekly","Monthly","Yearly"] as const;
 export type Period = typeof periods[number];

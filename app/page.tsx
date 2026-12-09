@@ -386,7 +386,7 @@ const navigationForUser = (user: CurrentHubUser) => {
       fullCompany ||
       ["Regional Manager", "Store Manager", "Department Manager"].includes(user.role || "") ||
       /(^|\b)(hr|human resources|people)(\b|$)/i.test(user.department || "");
-    if (item === "Branch Intelligence") return canViewBranchIntelligence(user.role || "");
+    if (item === "Branch Intelligence") return canViewBranchIntelligence(user.role || "", user.access_scope || "");
     if (item === "System Control Centre" || item === "Rollout & Onboarding") return accessAdmin;
     if (item === "Employee Records") return employeeRecordsAccess;
     if (item === "Buyer Workspace") return fullCompany;
@@ -1788,7 +1788,7 @@ export default function Home() {
             if (n === "Stock Orders" && !branchStockOnlyAccess) return null;
             // Keep dedicated procurement accounts able to access their assigned workspace.
             if (n === "Buyer Workspace" && !buyerOnlyAccess) return null;
-            if (n === "Branch Intelligence" && !canViewBranchIntelligence(currentUser.role || "")) return null;
+            if (n === "Branch Intelligence" && !canViewBranchIntelligence(currentUser.role || "", currentUser.access_scope || "")) return null;
             return (
             <button
               key={n}
@@ -1950,7 +1950,7 @@ export default function Home() {
           <StoreSpecials currentUser={currentUser} />
         ) : isEcommerceControlView ? (
           <EcommerceControl />
-        ) : isBranchIntelligenceView && canViewBranchIntelligence(currentUser.role || "") ? (
+        ) : isBranchIntelligenceView && canViewBranchIntelligence(currentUser.role || "", currentUser.access_scope || "") ? (
           <BranchIntelligence />
         ) : isSystemControlView ? (
           <SystemControlCentre currentUser={currentUser} />

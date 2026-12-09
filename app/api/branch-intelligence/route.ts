@@ -17,7 +17,7 @@ async function counts<T>(sql:string, names:string[], start:string,end:string) {
 }
 export async function GET(req:Request) {
   const member=await getHubMember();
-  if(!member||!canViewBranchIntelligence(member.role))return fail("Management access is required.",403);
+  if(!member||!canViewBranchIntelligence(member.role,member.access_scope))return fail("Full company access is required for Branch Intelligence.",403);
   const url=new URL(req.url), period=url.searchParams.get("period")||"Monthly", today=southAfricaDate();
   if(!isPeriod(period))return fail("Invalid reporting period.",400);
   let range;

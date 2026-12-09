@@ -336,7 +336,7 @@ function modulesForMember(member: TeamRow) {
 
   if (fullCompany)
     return NAV_MODULES.filter(
-      (module) => (module !== "System Control Centre" || accessAdmin) && (module !== "Branch Intelligence" || canViewBranchIntelligence(member.role)),
+      (module) => (module !== "System Control Centre" || accessAdmin) && (module !== "Branch Intelligence" || canViewBranchIntelligence(member.role, member.access_scope)),
     );
 
   const workspaceAccess = parseWorkspaceAccess(member.workspace_access);
@@ -347,7 +347,7 @@ function modulesForMember(member: TeamRow) {
   ].includes(member.role);
 
   return NAV_MODULES.filter((module) => {
-    if (module === "Branch Intelligence") return canViewBranchIntelligence(member.role);
+    if (module === "Branch Intelligence") return canViewBranchIntelligence(member.role, member.access_scope);
     if (module === "System Control Centre") return false;
     if (module === "Employee Records") return employeeRecordsAccess;
     if (module === "Buyer Workspace") return false;
