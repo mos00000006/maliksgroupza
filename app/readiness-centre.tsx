@@ -14,7 +14,7 @@ export default function ReadinessCentre(){
     }catch(e){if(!signal?.aborted){setResult(null);setError(e instanceof Error?e.message:"Readiness checks unavailable.");}}
     finally{if(!signal?.aborted)setBusy(false);}
   },[]);
-  useEffect(()=>{const controller=new AbortController();void load(controller.signal);return()=>controller.abort();},[load]);
+  useEffect(()=>{const controller=new AbortController();const timer=window.setTimeout(()=>void load(controller.signal),0);return()=>{window.clearTimeout(timer);controller.abort();};},[load]);
   const count=(value:ReadinessCheck["status"])=>result?.checks.filter(check=>check.status===value).length??0;
   return <section className="sysPanel" aria-label="2027 readiness checks">
     <div className="sysPanelHeader"><div><h3>2027 Operational Readiness</h3><p>Read-only production diagnostics. Passing technical checks does not certify the business workflow.</p></div><button type="button" disabled={busy} onClick={()=>{setBusy(true);setError("");void load();}}>{busy?"Checking…":"Refresh checks"}</button></div>

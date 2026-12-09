@@ -14,6 +14,8 @@ import EmployeeRecords from "./employee-records";
 import StoreSpecials from "./store-specials";
 import EcommerceControl from "./ecommerce-control";
 import SystemControlCentre from "./system-control-centre";
+import BranchIntelligence from "./branch-intelligence";
+import { canViewBranchIntelligence } from "./lib/branch-intelligence-policy";
 import SystemClientMonitor from "./system-client-monitor";
 import RolloutOnboardingCentre from "./rollout-onboarding-centre";
 import OnboardingGate from "./onboarding-gate";
@@ -104,6 +106,7 @@ type CurrentHubUser = {
 };
 const nav = [
   "Executive Overview",
+  "Branch Intelligence",
   "My Work",
   "Store Operations",
   "Sales / Tills",
@@ -159,6 +162,8 @@ function SidebarIcon({ name }: { name: string }) {
           <path d="M8 21h8M12 18v3" />
         </svg>
       );
+    case "Branch Intelligence":
+      return <svg {...common}><path d="M3 20h18M5 17V9h4v8M10 17V5h4v12M15 17v-5h4v5"/><path d="m4 6 5-3 5 1 5-3"/></svg>;
     case "My Work":
       return (
         <svg {...common}>
@@ -381,6 +386,7 @@ const navigationForUser = (user: CurrentHubUser) => {
       fullCompany ||
       ["Regional Manager", "Store Manager", "Department Manager"].includes(user.role || "") ||
       /(^|\b)(hr|human resources|people)(\b|$)/i.test(user.department || "");
+    if (item === "Branch Intelligence") return canViewBranchIntelligence(user.role || "");
     if (item === "System Control Centre" || item === "Rollout & Onboarding") return accessAdmin;
     if (item === "Employee Records") return employeeRecordsAccess;
     if (item === "Buyer Workspace") return fullCompany;
@@ -868,6 +874,7 @@ export default function Home() {
   const viewCopy: Record<string, string> = {
     "Executive Overview":
       "Master dashboard rolling up all stores, DC, Head Office and Wholesale.",
+    "Branch Intelligence": "Central branch performance, reporting periods and trading-system connections.",
     "My Work": `Tasks assigned to or owned by ${currentUser.name}.`,
     "Store Operations": "Operational actions across the store network.",
     "Store Audits": "Digital branch audits with scoring, evidence and corrective-action tracking.",
@@ -1658,6 +1665,7 @@ export default function Home() {
   const isStoreSpecialsView = active === "Store Specials";
   const isEcommerceControlView = active === "E-Commerce Control";
   const isSystemControlView = active === "System Control Centre";
+  const isBranchIntelligenceView = active === "Branch Intelligence";
   const isRolloutOnboardingView = active === "Rollout & Onboarding";
   if (accessDenied)
     return (
@@ -1780,6 +1788,7 @@ export default function Home() {
             if (n === "Stock Orders" && !branchStockOnlyAccess) return null;
             // Keep dedicated procurement accounts able to access their assigned workspace.
             if (n === "Buyer Workspace" && !buyerOnlyAccess) return null;
+            if (n === "Branch Intelligence" && !canViewBranchIntelligence(currentUser.role || "")) return null;
             return (
             <button
               key={n}
@@ -1883,7 +1892,7 @@ export default function Home() {
             </a>
           </div>
           <div className="actions">
-            {active !== "Our Catalogue" && !isStoreControlView && !isEmployeeRecordsView && !isBuyerWorkspaceView && !isStockOrdersView && !isStoreSpecialsView && !isEcommerceControlView && !isSystemControlView && !isRolloutOnboardingView && (
+            {active !== "Our Catalogue" && !isStoreControlView && !isEmployeeRecordsView && !isBuyerWorkspaceView && !isStockOrdersView && !isStoreSpecialsView && !isEcommerceControlView && !isSystemControlView && !isRolloutOnboardingView && !isBranchIntelligenceView && (
               <label>
                 ⌕
                 <input
@@ -1915,7 +1924,7 @@ export default function Home() {
               </button>
             )}
             <PwaInstallButton />
-            {!readOnlyAccess && !restrictedOperationsAccess && active !== "Our Catalogue" && !isStoreControlView && !isEmployeeRecordsView && !isBuyerWorkspaceView && !isStockOrdersView && !isStoreSpecialsView && !isEcommerceControlView && !isSystemControlView && !isRolloutOnboardingView && (
+            {!readOnlyAccess && !restrictedOperationsAccess && active !== "Our Catalogue" && !isStoreControlView && !isEmployeeRecordsView && !isBuyerWorkspaceView && !isStockOrdersView && !isStoreSpecialsView && !isEcommerceControlView && !isSystemControlView && !isRolloutOnboardingView && !isBranchIntelligenceView && (
               <button className="primary" onClick={openComposer}>
                 ＋ Add task
               </button>
@@ -1941,6 +1950,8 @@ export default function Home() {
           <StoreSpecials currentUser={currentUser} />
         ) : isEcommerceControlView ? (
           <EcommerceControl />
+        ) : isBranchIntelligenceView && canViewBranchIntelligence(currentUser.role || "") ? (
+          <BranchIntelligence />
         ) : isSystemControlView ? (
           <SystemControlCentre currentUser={currentUser} />
         ) : isRolloutOnboardingView ? (

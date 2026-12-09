@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { canViewBranchIntelligence } from "../../lib/branch-intelligence-policy";
 import { getAuthenticatedUser } from "../../auth";
 import {
   canManageAccess,
@@ -61,6 +62,7 @@ const CRITICAL_TABLES = [
 
 const NAV_MODULES = [
   "Executive Overview",
+  "Branch Intelligence",
   "My Work",
   "Store Operations",
   "Store Specials",
@@ -334,7 +336,7 @@ function modulesForMember(member: TeamRow) {
 
   if (fullCompany)
     return NAV_MODULES.filter(
-      (module) => module !== "System Control Centre" || accessAdmin,
+      (module) => (module !== "System Control Centre" || accessAdmin) && (module !== "Branch Intelligence" || canViewBranchIntelligence(member.role)),
     );
 
   const workspaceAccess = parseWorkspaceAccess(member.workspace_access);
@@ -345,6 +347,7 @@ function modulesForMember(member: TeamRow) {
   ].includes(member.role);
 
   return NAV_MODULES.filter((module) => {
+    if (module === "Branch Intelligence") return canViewBranchIntelligence(member.role);
     if (module === "System Control Centre") return false;
     if (module === "Employee Records") return employeeRecordsAccess;
     if (module === "Buyer Workspace") return false;

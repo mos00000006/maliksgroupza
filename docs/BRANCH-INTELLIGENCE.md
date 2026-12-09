@@ -1,0 +1,7 @@
+# Branch Intelligence — initial release
+
+Branch Intelligence uses the existing active retail workspace register and server-side workspace restrictions. Management roles only; store/regional managers see assigned stores, not all group financial information. Owner/admin, technical admin and full-company EXCO retain group scope as defined by existing Hub access rules. No source ERP connection is enabled. No sample trading figures are inserted. All ERP metrics are unavailable until approved integration is implemented.
+
+Daily, Monday–Sunday weekly, monthly, and calendar-year filters use South African time and end at the current date for ongoing periods. Tasks are created in the selected interval with their current completion status, finalised manager checklists and audits use their recorded dates, PO counts include archived orders to preserve historical activity. Zero means the applicable Hub query succeeded and found no matching records; unavailable queries return null. Monthly captured P&L is labelled separately and not represented as live or reconciled ERP sales.
+
+Next: identify exact Touch365 product/version, deployment arrangement, supported read-only API or scheduled export, source company/branch identifiers, field definitions (VAT, returns, cost, posting date, duplicate keys), authorised access, frequency, reconciliation against a sample daily sales report and historical import. Never expose access tokens to browsers or commit credentials. Use one pilot branch first; link remaining branches only after reconciliation and sign-off.
