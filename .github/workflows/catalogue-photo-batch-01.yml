@@ -29,6 +29,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The production config validator requires dist/server/wrangler.json.
+      - name: Build Hub before preparing production configuration
+        run: npm run build
       - run: npm run config:production
       - name: Validate source files and fill missing catalogue images only
         run: node scripts/apply-catalogue-photo-batch-01.mjs
