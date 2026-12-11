@@ -6,7 +6,8 @@ const allowedHost = (hostname: string) => {
   const clean = hostname.toLowerCase();
   const torkcraftImageHost = clean === "b2c.et-dev.co.za";
   const hamiltonsImageHost = clean === "hamiltonsbrush.co.za" || clean === "www.hamiltonsbrush.co.za";
-  return hamiltonsImageHost || torkcraftImageHost || clean === "pulsetiles.co.za" || clean.endsWith(".pulsetiles.co.za");
+  const supplierImageHost = clean === "lawnstar.co.za" || clean === "kwikbuildcement.co.za";
+  return supplierImageHost || hamiltonsImageHost || torkcraftImageHost || clean === "pulsetiles.co.za" || clean.endsWith(".pulsetiles.co.za");
 };
 
 export async function GET(
@@ -36,17 +37,21 @@ export async function GET(
   if (imageUrl.protocol !== "https:" || !allowedHost(imageUrl.hostname))
     return new Response("Not found", { status: 404 });
 
+  const newSupplier = ["lawnstar.co.za", "kwikbuildcement.co.za"].includes(imageUrl.hostname);
+  if (newSupplier && (!imageUrl.pathname.startsWith("/wp-content/uploads/") || imageUrl.username || imageUrl.password || imageUrl.port)) return new Response("Not found", { status: 404 });
   const response = await fetch(imageUrl.toString(), {
+    ...(newSupplier ? { redirect: "error" as const } : {}),
     headers: {
       accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
       "user-agent": "PowerBuild-Catalogue/1.0",
-      referer: "https://pulsetiles.co.za/",
+      referer: newSupplier ? imageUrl.origin + "/" : "https://pulsetiles.co.za/",
     },
     cf: { cacheEverything: true, cacheTtl: 60 * 60 * 24 * 30 },
   }).catch(() => null);
 
   if (!response?.ok || !response.body) return new Response("Not found", { status: 404 });
   const contentType = response.headers.get("content-type") || "image/jpeg";
+  if (newSupplier && !/^image\/(jpeg|png)(?:;|$)/i.test(contentType)) return new Response("Not found", { status: 404 });
   if (!contentType.toLowerCase().startsWith("image/")) return new Response("Not found", { status: 404 });
 
   const filename = (row.image_name || imageUrl.pathname.split("/").pop() || "pulse-tile.jpg").replaceAll('"', "");
